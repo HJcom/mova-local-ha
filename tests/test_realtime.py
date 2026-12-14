@@ -496,3 +496,29 @@ def test_do_not_disturb_is_named_only_while_a_period_covers_now(tls_files, tmp_p
                 w.close()
                 bot.cancel()
     run(go())
+
+
+@pytest.mark.parametrize("hub_args, counted", [
+    ({"first": 502, "pieces": 100}, [(False, False)]),  # streams in time: a good start
+    ({"status": 502}, [(True, True)]),  # no video: a failed start
+    ({"status": 504}, []),  # the video service is reconnecting: a restart would not help, not counted
+    ({"first": 504, "pieces": 100}, []),  # streams after a 504: slow by the 504, not counted either
+])
+def test_each_start_is_counted_for_the_self_heal(tls_files, tmp_path, monkeypatch, hub_args, counted):
+    monkeypatch.setattr(camera, "RT_ATTEMPTS", 2)
+
+    async def go():
+        async with fake_hub(**hub_args) as (url, hub):
+            async with app_ctx(tls_files, tmp_path, camera_pin=PIN, rt_url=url) as (app, c, _, _):
+                seen = []
+                app.camera._count = lambda bad, failed=False: seen.append((bad, failed))
+                sent = []
+                bot = asyncio.create_task(robot_side(app, c, sent))
+                status, head, r, w = await open_flv(app)
+                if status != 200:
+                    await error_body(head, r)
+                assert seen == counted
+                w.close()
+                await until(lambda: len(monitors(sent)) == 2)  # monitor end before the robot side goes
+                bot.cancel()
+    run(go())

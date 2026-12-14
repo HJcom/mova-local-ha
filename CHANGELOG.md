@@ -6,6 +6,8 @@ Earlier versions, from 0.1.6 (public on 5 December 2026), are in the git history
 
 When live video does not start, the error names Do Not Disturb only while one of the robot's Do Not Disturb periods covers the current time. Otherwise it says the robot's video service did not answer in time. Outside Do Not Disturb, a V50 can stay silent for more than 27 seconds after the camera starts, and the old message blamed Do Not Disturb for that too.
 
+The add-on now restarts itself when live video keeps failing: after 3 slow or failed starts in a row that end on a failure, at most once every 30 minutes and 3 times a day. On a MOVA V50, one reconnect of the robot's video service left starts taking 12 to 28 seconds, or failing, for 50 minutes, and only an add-on restart fixed it. This only happens under Home Assistant (it goes through the Supervisor), and never while someone is watching. The log says when it happens and why. Details in docs/VIDEO.md §5.7.
+
 ## 0.3.20
 
 After a licence switch or rollback, the setup page now reads back the licence the robot runs and says when the robot kept its old one. Some models accept the switch without an error and stay on `ali`, so their real-time video cannot start: the P10 Pro Ultra ([#23](https://github.com/JustAnotherPU/mova-local-ha/issues/23)) and the US X50 ([#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2)). The page used to show the new licence as active anyway.

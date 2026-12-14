@@ -130,6 +130,21 @@ def _token():
     return token if say.TOKEN.fullmatch(token) else None
 
 
+async def supervisor_restart():
+    """Ask the Supervisor to restart this add-on (setup page, camera self-heal). Never logs the token."""
+    token = _token()
+    if token is None:
+        log.warning("restart through the Supervisor not asked: no Supervisor token")
+        return
+    try:
+        status, _ = await asyncio.wait_for(say.fetch(
+            "POST", SUPERVISOR + "/addons/self/restart", b"", {"Authorization": f"Bearer {token}"}),
+            SUPERVISOR_TIMEOUT)
+        (log.info if status == 200 else log.warning)("restart asked of the Supervisor: %d", status)
+    except (*say.ERRORS, TimeoutError) as e:
+        log.warning("restart through the Supervisor failed: %s", type(e).__name__)
+
+
 async def supervisor_get(path):
     """data of a Supervisor GET, or None (no token, error, not 200). Never logs the token or the body."""
     token = _token()
@@ -420,19 +435,12 @@ class SetupRoutes:
     async def _restart(self, ctx, req, body):
         if body:
             return 400, {"ok": False, "error": "send {}"}, {}
-        token = _token()
-        if token is None:
+        if _token() is None:
             return 503, {"ok": False, "error": "no Supervisor token: restart the add-on from its page"}, {}
 
         async def later():
             await asyncio.sleep(RESTART_DELAY)
-            try:
-                status, _ = await asyncio.wait_for(say.fetch(
-                    "POST", SUPERVISOR + "/addons/self/restart", b"", {"Authorization": f"Bearer {token}"}),
-                    SUPERVISOR_TIMEOUT)
-                log.info("restart asked of the Supervisor: %d", status)
-            except (*say.ERRORS, TimeoutError) as e:
-                log.warning("restart through the Supervisor failed: %s", type(e).__name__)
+            await supervisor_restart()
         task = asyncio.get_running_loop().create_task(later())
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -622,6 +630,7 @@ async def start(cfg, root, host=None):
     robot.firmware, robot.remember_firmware = store.last_firmware() or cfg.robot_firmware or None, store.remember_firmware
     store.firmware = lambda: robot.firmware  # R22: pwd_proven holds for this firmware only
     app.camera = camera = Camera(robot, store, cfg.camera_pin, cfg.rt_url)  # checks rt_url before anything listens
+    camera.heal = supervisor_restart if _token() else None  # Docker: no Supervisor, no self-heal
     if cfg.vendor == "dreame" and cfg.tx_product_key and cfg.tx_device_name:
         camera.tx_channel = f"{cfg.tx_product_key}/{cfg.tx_device_name}"
     app.forward = forward = Forward(broker, store, cfg.device_uid, cfg.device_model, cfg.region)
