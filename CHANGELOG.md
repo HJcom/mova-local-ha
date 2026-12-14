@@ -2,6 +2,10 @@
 
 Earlier versions, from 0.1.6 (public on 5 December 2026), are in the git history.
 
+## 0.3.21
+
+When live video does not start, the error names Do Not Disturb only while one of the robot's Do Not Disturb periods covers the current time. Otherwise it says the robot's video service did not answer in time. Outside Do Not Disturb, a V50 can stay silent for more than 27 seconds after the camera starts, and the old message blamed Do Not Disturb for that too.
+
 ## 0.3.20
 
 After a licence switch or rollback, the setup page now reads back the licence the robot runs and says when the robot kept its old one. Some models accept the switch without an error and stay on `ali`, so their real-time video cannot start: the P10 Pro Ultra ([#23](https://github.com/JustAnotherPU/mova-local-ha/issues/23)) and the US X50 ([#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2)). The page used to show the new licence as active anyway.
