@@ -3,6 +3,7 @@ import asyncio
 import contextlib
 import json
 import time
+from datetime import datetime
 
 import pytest
 from conftest import http_request
@@ -399,14 +400,22 @@ def test_an_unreachable_video_service_is_named_at_real_timing(tls_files, tmp_pat
     run(go())
 
 
+async def error_body(head, r):
+    n = int(next(x.split(":")[1] for x in head.split("\r\n") if x.lower().startswith("content-length:")))
+    return await asyncio.wait_for(r.readexactly(n), 5)
+
+
 def test_a_502_on_every_try_gives_502_and_ends_the_monitor(tls_files, tmp_path):
     async def go():
         async with fake_hub(status=502) as (url, hub):
             async with app_ctx(tls_files, tmp_path, camera_pin=PIN, rt_url=url) as (app, c, _, _):
                 seen = []
                 bot = asyncio.create_task(robot_side(app, c, seen))
-                status, _, _, w = await open_flv(app)
+                status, head, r, w = await open_flv(app)
+                body = await error_body(head, r)
                 assert status == 502 and hub["requests"] == camera.RT_ATTEMPTS
+                # live 14/12: no Do Not Disturb period is known, so the answer does not blame it
+                assert b"did not answer in time" in body and b"Do Not Disturb" not in body
                 assert [v["operation"] for v in monitors(seen)] == ["start", "end"] and app.camera.viewers == 0
                 w.close()
                 bot.cancel()
@@ -465,5 +474,25 @@ def test_a_cancelled_pull_leaves_no_viewer_and_ends_the_monitor(tls_files, tmp_p
                     await asyncio.wait_for(app.camera.pull_frame(), 0.5)
                 await until(lambda: len(monitors(seen)) == 2)
                 assert [v["operation"] for v in monitors(seen)] == ["start", "end"] and app.camera.viewers == 0
+                bot.cancel()
+    run(go())
+
+
+@pytest.mark.parametrize("hour,named", [(23, True), (9, False)])
+def test_do_not_disturb_is_named_only_while_a_period_covers_now(tls_files, tmp_path, monkeypatch, hour, named):
+    monkeypatch.setattr(camera, "RT_ATTEMPTS", 2)
+
+    async def go():
+        async with fake_hub(status=502) as (url, hub):
+            async with app_ctx(tls_files, tmp_path, camera_pin=PIN, rt_url=url) as (app, c, _, _):
+                period = [{"id": 1, "en": True, "st": "22:00", "et": "08:00", "wk": 127, "ss": 0}]
+                app.robot.cache[(5, 4)] = (json.dumps(period), 0)
+                app.camera._wall = lambda: datetime(2026, 12, 14, hour, 0).timestamp()
+                bot = asyncio.create_task(robot_side(app, c, []))
+                status, head, r, w = await open_flv(app)
+                body = await error_body(head, r)
+                assert status == 502 and (b"Do Not Disturb, which is on now" in body) is named
+                assert (b"did not answer in time" in body) is not named
+                w.close()
                 bot.cancel()
     run(go())

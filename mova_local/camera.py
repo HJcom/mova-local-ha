@@ -27,6 +27,7 @@ import os
 import re
 import secrets
 import time
+from datetime import datetime
 from urllib.parse import urlsplit
 
 from . import guard, httpd, replies
@@ -71,12 +72,15 @@ RT_READ_TIMEOUT = 20.0
 # request. RT_ATTEMPTS bounds pulls that fail at once.
 RT_ATTEMPTS = 30
 RT_TOTAL = 27.0
-RT_HINTS = {502: " (the robot sends no live video during Do Not Disturb)",  # live 06/12
+# live 14/12 (V50): out of Do Not Disturb the robot's video service can also stay silent for over 27 s after a
+# monitor start, so the Do Not Disturb hint goes only with a period covering now (takephoto.dnd_active)
+RT_HINTS = {502: " (the robot's video service did not answer in time: try again)",
             # live 14/12 (V50): after an add-on restart the robot's video service registers 3 to 6 minutes later
             503: " (the robot's video service has not registered with the add-on yet: this takes a few minutes after"
                  " an add-on restart)",
             504: " (the robot's video service is reconnecting, as after an add-on restart: try again in a minute"
                  " or two)"}
+DND_HINT = " (the robot sends no live video during Do Not Disturb, which is on now)"  # live 06/12
 RT_LAST_READ = 2.0  # a pull's hub read ends by RT_TOTAL + RT_LAST_READ: answer or give-up (~1 s) fits, start < 30 s
 # PLAN3 B1: {code, fail, pin_check}; while it holds, no PIN verify is sent. PIN-equivalent (pin_check falls to 10^4
 # guesses for a 4-digit PIN), so it is written 0600 like setup.json (Store.write_atomic).
@@ -781,6 +785,11 @@ class Camera:
             raise
         return status, reader, writer
 
+    def _dnd_now(self):
+        """True when a Do Not Disturb period the robot reported covers the add-on's local time now."""
+        from .takephoto import dnd_active  # here: takephoto imports this module
+        return dnd_active(getattr(self.robot, "cache", {}), datetime.fromtimestamp(self._wall())) is True
+
     async def _rt_response(self, gone=None):
         """gone: a future done when the client has left (httpd Request.gone); the start then stops after the pull
         under way, so that a client that gave up does not keep the robot's video for the rest of the start."""
@@ -845,6 +854,8 @@ class Camera:
             writer.close()
             await close()
             hint = RT_HINTS.get(504 if unreachable else status, "")
+            if status == 502 and not unreachable and self._dnd_now():
+                hint = DND_HINT
             return 502, {"error": f"hub answered {status}{hint}"}, {}
 
         async def read():
