@@ -322,7 +322,15 @@ class Gallery:
         want = urllib.parse.parse_qs(req.query or "").get("file", [""])[0]
         if want in ("map_path.txt", "run_path.txt") or re.fullmatch(r"paths/[0-9]{9,12}\.txt", want):
             try:  # the whole path text of one file, for drawing it on a map elsewhere
-                return 200, {"file": want, "text": (self.store.root / want).read_text(errors="replace")}, {}
+                geo = []
+                for m in self._saved():  # where the saved maps sit in robot mm, to place a path on their pictures
+                    fr = m.get("frame")
+                    if fr is not None:
+                        left, top = mapimg.origin(fr, mapimg.tail_json(fr))
+                        geo.append({"map_id": m["map_id"], "left": left, "top": top, "grid": fr.grid_size,
+                                    "width": fr.width, "height": fr.height, "scale": mapimg.scale_for(fr.width, fr.height),
+                                    "charger": [fr.charger_x, fr.charger_y]})
+                return 200, {"file": want, "text": (self.store.root / want).read_text(errors="replace"), "maps": geo}, {}
             except OSError:
                 return _na("no such file")
         out = []
