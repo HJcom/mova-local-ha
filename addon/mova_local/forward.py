@@ -192,8 +192,9 @@ class Forward:
     def _add_run(self, tr):
         if self.run.endswith(tr):
             return
+        first = not self.run
         self.run = (self.run + tr)[-RUN_MAX:]
-        if time.monotonic() - self._run_flushed >= RUN_FLUSH:
+        if first or time.monotonic() - self._run_flushed >= RUN_FLUSH:  # a new run shows on the card at once
             self._flush_run()
 
     def _flush_run(self):

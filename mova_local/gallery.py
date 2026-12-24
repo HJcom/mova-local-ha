@@ -176,6 +176,7 @@ class Gallery:
             ("GET", "/api/gallery/history_map"): (self._history_map, "ha"),
             ("GET", "/api/gallery/path_info"): (self._path_info, "ha"),
             ("GET", "/api/gallery/path_map"): (self._path_map, "ha"),
+            ("GET", "/api/gallery/path_lines"): (self._path_lines, "ha"),
         }
 
     def photos(self, ctx):
@@ -394,3 +395,34 @@ class Gallery:
             return _na("undecodable")
         png = pathdraw.overlay(saved.png, pathdraw.parse(text), saved.left, saved.top, saved.grid, saved.height, saved.scale)
         return _png(png)
+
+    async def _path_lines(self, ctx, req, body):
+        """Fork: the path to draw on the card's floor plan, as flat [x, y, x, y ...] robot millimetres per line.
+        The run in progress, else the last finished run, else the capped tail the add-on always keeps."""
+        text, src = "", "none"
+        try:
+            text = (self.store.root / "run_path.txt").read_text(errors="replace")
+        except OSError:
+            pass
+        if text:
+            src = "run"
+        else:
+            files = sorted((self.store.root / "paths").glob("*.txt"), key=lambda f: f.name)
+            for f in reversed(files[-1:]):
+                try:
+                    text, src = f.read_text(errors="replace"), "last"
+                except OSError:
+                    pass
+        if not text:
+            try:
+                text, src = (self.store.root / "map_path.txt").read_text(errors="replace"), "tail"
+            except OSError:
+                text = ""
+        lines = pathdraw.parse(text)
+        total = sum(len(ln) for ln in lines)
+        step = max(1, -(-total // 6000))  # at most about 6000 points go to the browser
+        out = []
+        for ln in lines:
+            pts = ln[::step] + ([ln[-1]] if (len(ln) - 1) % step else [])
+            out.append([v for p in pts for v in p])
+        return 200, {"src": src, "points": total, "lines": out}, {}

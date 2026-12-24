@@ -35,3 +35,26 @@ def test_live_path_map_falls_back_to_the_capped_path_when_there_is_no_run_file(t
     with mock.patch.object(gallery.mapimg, "build", return_value=saved):
         status, data, _ = asyncio.run(g._path_map(None, types.SimpleNamespace(query=""), None))
     assert status == 200 and data != png
+
+
+def test_path_lines_prefers_the_run_then_the_last_archive_then_the_tail(tmp_path):
+    import asyncio
+    import types
+    from mova_local import gallery
+    g = gallery.Gallery(types.SimpleNamespace(root=tmp_path), lambda: None)
+    req = types.SimpleNamespace(query="")
+
+    def get():
+        return asyncio.run(g._path_lines(None, req, None))[1]
+    assert get()["src"] == "none" and get()["lines"] == []
+    (tmp_path / "map_path.txt").write_text("M0,0l10,10")
+    assert get()["src"] == "tail" and get()["lines"] == [[0, 0, 10, 10]]
+    (tmp_path / "paths").mkdir()
+    (tmp_path / "paths" / "1700000000.txt").write_text("M1,1l5,5")
+    (tmp_path / "paths" / "1700000500.txt").write_text("M2,2l6,6")
+    assert get()["src"] == "last" and get()["lines"] == [[2, 2, 6, 6]]
+    (tmp_path / "run_path.txt").write_text("M3,3l7,7")
+    assert get()["src"] == "run" and get()["lines"] == [[3, 3, 7, 7]]
+    (tmp_path / "run_path.txt").write_text("M0,0" + "".join(f"l{i},{i}" for i in range(1, 20001)))
+    d = get()
+    assert d["points"] == 20001 and len(d["lines"][0]) // 2 <= 6002 and d["lines"][0][-2:] == [20000, 20000]
