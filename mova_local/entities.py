@@ -463,7 +463,7 @@ ROUTE_WRITE = {"quick": int(t.CleaningRoute.QUICK), "standard": int(t.CleaningRo
 # #29: on the V50 Ultra (fw 4.3.9) the vendor app offers all four routes in every cleaning mode. Other models keep
 # Tasshack's two until a user confirms the same there.
 FOUR_ROUTES = ("quick", "standard", "intensive", "deep")
-FOUR_ROUTE_MODELS = {"mova.vacuum.r2582a"}
+FOUR_ROUTE_MODELS = {"mova.vacuum.r2582a", "dreame.vacuum.r2473"}
 
 
 def select_options(suffix, model=None):
