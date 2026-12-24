@@ -23,7 +23,7 @@ RUN_FILE = "run_path.txt"
 RUN_MAX = 600_000
 RUN_FLUSH = 20.0  # seconds between disk writes of the run path while frames arrive
 PATHS_DIR = "paths"
-PATHS_KEEP = 20
+PATHS_KEEP = 10
 
 # inferred (stub): saved-map pixel -> frame-map pixel. The spec gives only "the low 6 bits are the room id"
 # for saved maps [unverified] (PROTOCOL §7) and p >> 2 = room 1..60, 61 unknown, 62 floor, 63 wall for frame
