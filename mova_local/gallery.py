@@ -23,7 +23,7 @@ import json
 import re
 import urllib.parse
 
-from . import frames, mapdata, mapimg
+from . import frames, mapdata, mapimg, pathdraw
 from .photos import Photos
 
 RECOVERY_LIST = (6, 9)  # [T types.py:1682]: JSON with object_name/obj_name, or the bare name [T device.py:974-989]
@@ -175,6 +175,7 @@ class Gallery:
             ("GET", "/api/gallery/recovery_map"): (self._recovery_map, "ha"),
             ("GET", "/api/gallery/history_map"): (self._history_map, "ha"),
             ("GET", "/api/gallery/path_info"): (self._path_info, "ha"),
+            ("GET", "/api/gallery/path_map"): (self._path_map, "ha"),
         }
 
     def photos(self, ctx):
@@ -246,6 +247,21 @@ class Gallery:
         _t, obj, reason = item
         return (None, reason) if reason else self._stored_frame(obj)
 
+    def _path_for(self, t, within=1200):
+        """Text of the archived run path closest to record time `t` (seconds), or None. Fork."""
+        best = None
+        for f in (self.store.root / "paths").glob("*.txt"):
+            try:
+                d = abs(int(f.stem) - int(t))
+            except (ValueError, TypeError):
+                continue
+            if d <= within and (best is None or d < best[0]):
+                best = (d, f)
+        try:
+            return best[1].read_text(errors="replace") if best else None
+        except OSError:
+            return None
+
     # ---- routes ----
 
     async def _index(self, ctx, req, body):
@@ -260,7 +276,8 @@ class Gallery:
         history = []
         for n, item in enumerate(self._history()):
             reason = self._history_frame(item)[1]
-            history.append({"n": n, "time": item[0], "available": reason is None, "reason": reason})
+            history.append({"n": n, "time": item[0], "available": reason is None, "reason": reason,
+                            "path": self._path_for(item[0]) is not None})
         return 200, {"obstacles": obstacle_list(ctx.map), "saved_maps": saved, "recovery_maps": recovery,
                      "history_maps": history}, {}
 
@@ -342,3 +359,35 @@ class Gallery:
             kinds = sorted(set(re.findall(r"[A-Za-z]", text)))
             out.append({"file": name, "length": len(text), "kinds": kinds, "head": text[:160], "tail": text[-160:]})
         return 200, {"files": out}, {}
+
+    async def _path_map(self, ctx, req, body):
+        """Fork: a map picture with a cleaning path drawn on it. ?n=<k>: cleaning record k with the path archived
+        for it; no n: the current saved map with the run in progress (or the last one)."""
+        n = _int_arg(req, "n")
+        if n is not None:
+            items = self._history()
+            if n >= len(items):
+                return _na("no map")
+            frame, reason = self._history_frame(items[n])
+            text = self._path_for(items[n][0])
+            if text is None:
+                return _na("no path stored for this record")
+        else:
+            maps = [m for m in self._saved() if m.get("frame") is not None]
+            pick = next((m for m in maps if m.get("selected")), maps[0] if maps else None)
+            frame, reason = (pick["frame"], None) if pick else (None, "no map")
+            try:
+                text = next((t for t in ((self.store.root / f).read_text(errors="replace")
+                                         for f in ("run_path.txt", "map_path.txt")) if t), "")
+            except OSError:
+                text = ""
+        if frame is None:
+            return _na(reason)
+        try:
+            saved = mapimg.build(frame)
+        except (ValueError, TypeError, KeyError, IndexError):
+            saved = None
+        if saved is None:
+            return _na("undecodable")
+        png = pathdraw.overlay(saved.png, pathdraw.parse(text), saved.left, saved.top, saved.grid, saved.height, saved.scale)
+        return _png(png)

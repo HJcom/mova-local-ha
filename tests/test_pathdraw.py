@@ -1,0 +1,20 @@
+import zlib
+
+from mova_local import mapimg, pathdraw
+
+
+def test_parse_reads_absolute_and_relative_commands():
+    assert pathdraw.parse("l10,10L5,5M1,1L2,2l9,9") == [[(10, 10), (15, 15)], [(1, 1), (3, 3), (9, 9)]]
+    assert pathdraw.parse("") == [] and pathdraw.parse(None) == [] and pathdraw.parse("M1,1") == []
+
+
+def test_overlay_draws_a_line_in_a_new_palette_entry_and_keeps_the_rest():
+    rows = [bytearray([2] * 40) for _ in range(40)]
+    png = mapimg.png(rows, 40, mapimg.PALETTE)
+    out = pathdraw.overlay(png, pathdraw.parse("M0,0l1950,1950"), 0, 0, 50, 40, 1)
+    kinds = dict(pathdraw._chunks(out))
+    raw = zlib.decompress(kinds[b"IDAT"])
+    idx = len(mapimg.PALETTE)
+    assert len(kinds[b"PLTE"]) == 3 * (len(mapimg.PALETTE) + 1)
+    assert raw.count(bytes([idx])) >= 39 and raw.count(bytes([2])) > 1000
+    assert pathdraw.overlay(b"not a png", [[(0, 0), (1, 1)]], 0, 0, 50, 40, 1) == b"not a png"
