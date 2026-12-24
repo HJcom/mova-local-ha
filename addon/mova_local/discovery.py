@@ -140,6 +140,8 @@ class Discovery:
     def _on_event(self, siid, eiid, arguments):
         if (siid, eiid) == (4, 1):
             self._history = None  # a cleaning record: cleaning_history reads the store again
+            if self.forward is not None:
+                self.forward.archive_run()  # fork: keep this run's whole path for the record view
 
     async def stop(self):
         await self.commands.stop()

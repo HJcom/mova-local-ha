@@ -17,6 +17,13 @@ log = logging.getLogger(__name__)
 
 PATH_FILE = "map_path.txt"  # RULES §2
 PATH_MAX = 30000  # PROTOCOL §4.5 step 4: keep the last 30,000 characters
+# fork: the whole path of one run (sweep and mop phases together) for the cleaning-record view. It is kept apart
+# from `path`, which stays capped for the synthetic I-frame; a record event (4.1) archives it under paths/.
+RUN_FILE = "run_path.txt"
+RUN_MAX = 600_000
+RUN_FLUSH = 20.0  # seconds between disk writes of the run path while frames arrive
+PATHS_DIR = "paths"
+PATHS_KEEP = 20
 
 # inferred (stub): saved-map pixel -> frame-map pixel. The spec gives only "the low 6 bits are the room id"
 # for saved maps [unverified] (PROTOCOL §7) and p >> 2 = room 1..60, 61 unknown, 62 floor, 63 wall for frame
@@ -35,6 +42,9 @@ class Forward:
         self._tails = set()  # (frame type, tail key names) already logged (#12)
         file = store.root / PATH_FILE
         self.path = file.read_text(errors="replace")[-PATH_MAX:] if file.exists() else ""
+        run = store.root / RUN_FILE
+        self.run = run.read_text(errors="replace")[-RUN_MAX:] if run.exists() else ""
+        self._run_flushed = time.monotonic()
         broker.on_robot_publish(self._on_publish)
 
     def topic(self):
@@ -149,6 +159,7 @@ class Forward:
         tr = _tail(frame).get("tr")  # inferred: padding around the JSON tail is tolerated
         if isinstance(tr, str) and tr and not self.path.endswith(tr):
             self._set_path((self.path + tr)[-PATH_MAX:])
+            self._add_run(tr)
 
     def synthetic_iframe(self, now=None):
         """A saved-map I-frame the integration accepts as the current map (HA-INTEGRATION §5.2), or None.
@@ -174,8 +185,41 @@ class Forward:
         return frames.encode(frame)
 
     def clear_path(self):
-        """A new clean starts (action 2/1)."""
+        """A new clean starts (action 2/1). The run path is kept: a sweep that ends and a mop phase that follows
+        without a new start are one run, and only a cleaning record (archive_run) closes it."""
         self._set_path("")
+
+    def _add_run(self, tr):
+        if self.run.endswith(tr):
+            return
+        self.run = (self.run + tr)[-RUN_MAX:]
+        if time.monotonic() - self._run_flushed >= RUN_FLUSH:
+            self._flush_run()
+
+    def _flush_run(self):
+        self._run_flushed = time.monotonic()
+        try:
+            self.store.write_atomic(RUN_FILE, self.run.encode())
+        except OSError as e:
+            log.warning("run path not saved: %s", type(e).__name__)
+
+    def archive_run(self, now=None):
+        """A cleaning record arrived (event 4.1): keep this run's path as paths/<unix time>.txt and start the next."""
+        run, self.run = self.run, ""
+        if not run:
+            return None
+        name = f"{PATHS_DIR}/{int(time.time() if now is None else now)}.txt"
+        try:
+            self.store.write_atomic(name, run.encode())
+            self.store.write_atomic(RUN_FILE, b"")
+            files = sorted((self.store.root / PATHS_DIR).glob("*.txt"), key=lambda f: f.name)
+            for old in files[:-PATHS_KEEP]:
+                old.unlink(missing_ok=True)
+        except OSError as e:
+            log.warning("run path not archived: %s", type(e).__name__)
+            return None
+        log.info("run path archived: %s (%d characters)", name, len(run))
+        return name
 
     def _set_path(self, path):
         self.path = path

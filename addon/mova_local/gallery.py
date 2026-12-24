@@ -20,6 +20,7 @@ Object names (6.9, `rismobj`, 4.1 piid 9) are robot data: they reach the disk on
 exact lookup, and never appear in the index or a log line (they carry the DID, R6).
 """
 import json
+import re
 import urllib.parse
 
 from . import frames, mapdata, mapimg
@@ -173,6 +174,7 @@ class Gallery:
             ("POST", "/api/gallery/wifi_map"): (self._wifi_request, "ha"),
             ("GET", "/api/gallery/recovery_map"): (self._recovery_map, "ha"),
             ("GET", "/api/gallery/history_map"): (self._history_map, "ha"),
+            ("GET", "/api/gallery/path_info"): (self._path_info, "ha"),
         }
 
     def photos(self, ctx):
@@ -313,3 +315,16 @@ class Gallery:
         frame, reason = self._history_frame(items[n]) if n is not None and n < len(items) else (None, "no map")
         png, reason = render_frame(frame) if frame is not None else (None, reason)
         return _png(png) if png else _na(reason)
+
+    async def _path_info(self, ctx, req, body):
+        """Fork: what path files the add-on holds (sizes, token kinds, first and last characters). Lets the card
+        and the author see the real `tr` format before anything is drawn from it."""
+        out = []
+        for name in ("map_path.txt", "run_path.txt", *sorted(f"paths/{p.name}" for p in (self.store.root / "paths").glob("*.txt"))):
+            try:
+                text = (self.store.root / name).read_text(errors="replace")
+            except OSError:
+                continue
+            kinds = sorted(set(re.findall(r"[A-Za-z]", text)))
+            out.append({"file": name, "length": len(text), "kinds": kinds, "head": text[:160], "tail": text[-160:]})
+        return 200, {"files": out}, {}

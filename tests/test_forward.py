@@ -178,3 +178,26 @@ def test_live_tail_keys_logged_once_per_key_set_names_only(tls_files, tmp_path, 
     assert len(lines) == 2
     assert "'combinenotcleanedarea,tr'" in lines[0] and "'combinecleanedarea,combinenotcleanedarea,tr'" in lines[1]
     assert not any("M1,2" in line or "[[7]]" in line for line in lines)
+
+
+def test_run_path_survives_a_new_start_and_is_archived_by_a_record(tmp_path):
+    import types
+    from mova_local import forward as fw
+    store = types.SimpleNamespace(root=tmp_path, write_atomic=lambda n, d: _write(tmp_path / n, d))
+    broker = types.SimpleNamespace(on_robot_publish=lambda cb: None)
+    f = fw.Forward(broker, store, "u", "m", "r")
+    f._add_run("M1,2"); f._add_run("M1,2"); f._add_run("L3,4")
+    assert f.run == "M1,2L3,4"
+    f.clear_path()  # a new start clears the capped path only
+    assert f.run == "M1,2L3,4"
+    name = f.archive_run(now=1700000000)
+    assert name == "paths/1700000000.txt" and (tmp_path / name).read_text() == "M1,2L3,4"
+    assert f.run == "" and f.archive_run() is None
+    for i in range(fw.PATHS_KEEP + 3):
+        f._add_run(f"M{i},0"); f.archive_run(now=1700000100 + i)
+    assert len(list((tmp_path / "paths").glob("*.txt"))) == fw.PATHS_KEEP
+
+
+def _write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
