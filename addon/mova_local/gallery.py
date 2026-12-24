@@ -319,6 +319,12 @@ class Gallery:
     async def _path_info(self, ctx, req, body):
         """Fork: what path files the add-on holds (sizes, token kinds, first and last characters). Lets the card
         and the author see the real `tr` format before anything is drawn from it."""
+        want = urllib.parse.parse_qs(req.query or "").get("file", [""])[0]
+        if want in ("map_path.txt", "run_path.txt") or re.fullmatch(r"paths/[0-9]{9,12}\.txt", want):
+            try:  # the whole path text of one file, for drawing it on a map elsewhere
+                return 200, {"file": want, "text": (self.store.root / want).read_text(errors="replace")}, {}
+            except OSError:
+                return _na("no such file")
         out = []
         for name in ("map_path.txt", "run_path.txt", *sorted(f"paths/{p.name}" for p in (self.store.root / "paths").glob("*.txt"))):
             try:
