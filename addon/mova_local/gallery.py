@@ -376,11 +376,14 @@ class Gallery:
             maps = [m for m in self._saved() if m.get("frame") is not None]
             pick = next((m for m in maps if m.get("selected")), maps[0] if maps else None)
             frame, reason = (pick["frame"], None) if pick else (None, "no map")
-            try:
-                text = next((t for t in ((self.store.root / f).read_text(errors="replace")
-                                         for f in ("run_path.txt", "map_path.txt")) if t), "")
-            except OSError:
-                text = ""
+            text = ""
+            for f in ("run_path.txt", "map_path.txt"):  # the whole run when there is one, else the capped tail
+                try:
+                    text = (self.store.root / f).read_text(errors="replace")
+                except OSError:
+                    text = ""
+                if text:
+                    break
         if frame is None:
             return _na(reason)
         try:

@@ -18,3 +18,20 @@ def test_overlay_draws_a_line_in_a_new_palette_entry_and_keeps_the_rest():
     assert len(kinds[b"PLTE"]) == 3 * (len(mapimg.PALETTE) + 1)
     assert raw.count(bytes([idx])) >= 39 and raw.count(bytes([2])) > 1000
     assert pathdraw.overlay(b"not a png", [[(0, 0), (1, 1)]], 0, 0, 50, 40, 1) == b"not a png"
+
+
+def test_live_path_map_falls_back_to_the_capped_path_when_there_is_no_run_file(tmp_path):
+    import asyncio
+    import types
+    from mova_local import gallery
+    (tmp_path / "map_path.txt").write_text("M0,0l1950,1950")
+    g = gallery.Gallery(types.SimpleNamespace(root=tmp_path), lambda: None)
+    frame = types.SimpleNamespace()
+    rows = [bytearray([2] * 40) for _ in range(40)]
+    png = mapimg.png(rows, 40, mapimg.PALETTE)
+    saved = types.SimpleNamespace(png=png, left=0, top=0, grid=50, height=40, scale=1)
+    g._saved = lambda: [{"frame": frame, "selected": True}]
+    import unittest.mock as mock
+    with mock.patch.object(gallery.mapimg, "build", return_value=saved):
+        status, data, _ = asyncio.run(g._path_map(None, types.SimpleNamespace(query=""), None))
+    assert status == 200 and data != png
