@@ -88,3 +88,29 @@ def test_a_jump_through_a_wall_one_cell_thick_is_not_drawn():
 
     assert painted("M1000,1000l6000,2500") == 0
     assert painted("M1000,1000l3000,1000") > 30
+
+
+def test_live_path_map_shows_the_last_archived_run_not_the_capped_tail(tmp_path):
+    import asyncio
+    import types
+    import unittest.mock as mock
+    from mova_local import gallery
+    (tmp_path / "paths").mkdir()
+    (tmp_path / "map_path.txt").write_text("M0,0l1950,0M0,50l1950,50M0,100l1950,100")  # several runs piled up
+    (tmp_path / "paths" / "1000.txt").write_text("M0,0l500,500")
+    (tmp_path / "paths" / "2000.txt").write_text("M0,0l1950,1950")  # the last finished run
+    g = gallery.Gallery(types.SimpleNamespace(root=tmp_path), lambda: None)
+    rows = [bytearray([2] * 40) for _ in range(40)]
+    png = mapimg.png(rows, 40, mapimg.PALETTE)
+    saved = types.SimpleNamespace(png=png, left=0, top=0, grid=50, height=40, scale=1)
+    g._saved = lambda: [{"frame": types.SimpleNamespace(), "selected": True}]
+    seen = []
+    real = gallery.pathdraw.overlay
+
+    def spy(p, lines, *a):
+        seen.append(lines)
+        return real(p, lines, *a)
+
+    with mock.patch.object(gallery.mapimg, "build", return_value=saved), mock.patch.object(gallery.pathdraw, "overlay", spy):
+        asyncio.run(g._path_map(None, types.SimpleNamespace(query=""), None))
+    assert seen[0] == [[(0, 0), (1950, 1950)]]
