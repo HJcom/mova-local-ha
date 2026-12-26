@@ -73,3 +73,18 @@ def test_a_long_jump_across_walls_is_not_drawn_but_a_long_lane_inside_a_room_is(
 
     assert painted("M500,500l7000,2500") == 0  # from one room to the other through the wall
     assert painted("M500,500l3500,500") > 30  # a 3 m lane inside one room is kept
+
+
+def test_a_jump_through_a_wall_one_cell_thick_is_not_drawn():
+    rows = [bytearray([2] * 160) for _ in range(80)]
+    for r in rows:
+        r[80] = 1  # a wall one cell (50 mm) thick
+    png = mapimg.png(rows, 160, mapimg.PALETTE)
+    idx = len(mapimg.PALETTE)
+
+    def painted(text):
+        out = pathdraw.overlay(png, pathdraw.parse(text), 0, 0, 50, 80, 1)
+        return zlib.decompress(dict(pathdraw._chunks(out))[b"IDAT"]).count(bytes([idx]))
+
+    assert painted("M1000,1000l6000,2500") == 0
+    assert painted("M1000,1000l3000,1000") > 30
