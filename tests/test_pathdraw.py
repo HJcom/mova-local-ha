@@ -58,3 +58,18 @@ def test_path_lines_prefers_the_run_then_the_last_archive_then_the_tail(tmp_path
     (tmp_path / "run_path.txt").write_text("M0,0" + "".join(f"l{i},{i}" for i in range(1, 20001)))
     d = get()
     assert d["points"] == 20001 and len(d["lines"][0]) // 2 <= 6002 and d["lines"][0][-2:] == [20000, 20000]
+
+
+def test_a_long_jump_across_walls_is_not_drawn_but_a_long_lane_inside_a_room_is():
+    rows = [bytearray([2] * 80) for _ in range(40)]
+    for r in rows:
+        r[38:42] = bytes([1, 1, 1, 1])  # a wall down the middle
+    png = mapimg.png(rows, 80, mapimg.PALETTE)
+    idx = len(mapimg.PALETTE)
+
+    def painted(text):
+        out = pathdraw.overlay(png, pathdraw.parse(text), 0, 0, 100, 40, 1)
+        return zlib.decompress(dict(pathdraw._chunks(out))[b"IDAT"]).count(bytes([idx]))
+
+    assert painted("M500,500l7000,2500") == 0  # from one room to the other through the wall
+    assert painted("M500,500l3500,500") > 30  # a 3 m lane inside one room is kept

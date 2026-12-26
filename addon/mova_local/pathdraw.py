@@ -12,6 +12,7 @@ import zlib
 _TOKEN = re.compile(r"([MLml])\s*(-?\d+)\s*,\s*(-?\d+)")
 PATH_COLOUR = (230, 40, 40)
 MAX_POINTS = 60000
+JUMP_MM = 1500  # a segment longer than this that mostly crosses walls or outside is a transit gap, not a path
 
 
 def parse(text):
@@ -45,6 +46,20 @@ def _chunk(kind, body):
     return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
 
 
+def _gap(rows, width, h, x0, y0, x1, y1, grid, scale):
+    """True for a long straight jump between two points that runs over wall or outside pixels: the robot
+    reports few points while it travels between rooms, and drawing them as a line cuts across the walls."""
+    n = max(abs(x1 - x0), abs(y1 - y0))
+    if n * grid / scale <= JUMP_MM:
+        return False
+    bad = 0
+    for i in range(n + 1):
+        x, y = x0 + (x1 - x0) * i // n, y0 + (y1 - y0) * i // n
+        if not (0 <= x < width and 0 <= y < h) or rows[y][x] < 2:
+            bad += 1
+    return bad * grid / scale >= 100  # a room's own outline is one cell; a wall or the outside is more
+
+
 def overlay(png, lines, left, top, grid, height, scale, colour=PATH_COLOUR):
     """`png` (mapimg.png output) with `lines` drawn over it; the input again if it is not that kind of PNG."""
     ch = dict(_chunks(png))
@@ -75,7 +90,7 @@ def overlay(png, lines, left, top, grid, height, scale, colour=PATH_COLOUR):
         for p in ln[1:]:
             b = px(p)
             x0, y0, x1, y1 = a[0], a[1], b[0], b[1]
-            if max(abs(x1 - x0), abs(y1 - y0)) <= 4 * width:  # a stray far point is skipped, not drawn across
+            if max(abs(x1 - x0), abs(y1 - y0)) <= 4 * width and not _gap(rows, width, h, x0, y0, x1, y1, grid, scale):  # a stray far point or a jump through walls is skipped, not drawn across
                 dx, dy, sx, sy = abs(x1 - x0), -abs(y1 - y0), 1 if x0 < x1 else -1, 1 if y0 < y1 else -1
                 err = dx + dy
                 while True:
