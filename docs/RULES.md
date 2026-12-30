@@ -144,7 +144,7 @@ Option names are proposals. Defaults are the values that work for this robot.
 | `broker_port` | port | `19974` | robot MQTT (TLS); also the port in `bindDomain` |
 | `api_port` | port | `13267` | integration HTTPS API |
 | `upload_http_port` | port | `19980` | robot uploads, plain HTTP |
-| `web_port` | port | `8099` | UI, camera streams, diagnostics (ingress). Binds 127.0.0.1 and the Supervisor network address only (PHASE2 §C3) |
+| `web_port` | port | `8099` | UI, camera streams, diagnostics. Binds 127.0.0.1 and the Supervisor network address only (PHASE2 §C3). The sidebar page uses a second port that the Supervisor picks (`ingress_port: 0`, #32), on the Supervisor network address only |
 | `integration_api` | bool | `false` | the Tasshack integration's HTTPS API on `api_port` and its broker clients. Off: 13267 does not listen and the broker refuses every client id but the robot's |
 | `dns` | list(off\|on) | `off` | built-in DNS on `advertise_host`:53/udp for the robot's cloud names (PHASE2 §D3). Not a house resolver |
 | `dns_check_resolver` | str? | `""` | IPv4 address of the DNS server the pre-flight DNS checks ask, for example AdGuard Home or Pi-hole on another host than the router (#17). Loopback, broadcast, multicast and link-local addresses are refused: the robot cannot ask them. Empty = the default gateway |

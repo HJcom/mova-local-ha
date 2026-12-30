@@ -257,7 +257,7 @@ def load(path="/data/options.json") -> Config:
             errors.append(f"{name}: must be empty or an IPv4 address")
         elif name == "dns_check_resolver" and values.get(name) and not _unicast(values[name]):
             errors.append(f"{name}: must be the address of a DNS server on the LAN")  # the robot asks it
-    if bool(values.get("api_tls_cert_file")) != bool(values.get("api_tls_key_file")):
+    if bool((values.get("api_tls_cert_file") or "").strip()) != bool((values.get("api_tls_key_file") or "").strip()):
         errors.append("api_tls_cert_file, api_tls_key_file: set both or neither")
     passthrough = values.get("hub_passthrough")
     if passthrough and not ((m := _HOST_PORT.fullmatch(passthrough)) and 1 <= int(m.group(1)) <= 65535):

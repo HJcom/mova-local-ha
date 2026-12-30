@@ -464,8 +464,9 @@ ROUTE_WRITE = {"quick": int(t.CleaningRoute.QUICK), "standard": int(t.CleaningRo
 # Tasshack's two until a user confirms the same there.
 FOUR_ROUTES = ("quick", "standard", "intensive", "deep")
 FOUR_ROUTE_MODELS = {"mova.vacuum.r2582a"}
-# Dreame L50 Pro Ultra (fw 4.3.9_1911): the vendor app offers all four when mopping, quick and standard when vacuuming.
-MOP_ROUTE_MODELS = {"dreame.vacuum.r9445a"}
+# The vendor app offers all four in Mopping and Mopping after sweeping only, quick and standard in the other modes:
+# Dreame L50 Pro Ultra (fw 4.3.9_1911), MOVA E40 Ultra and E30 Ultra (#29), Dreame X40 Master (#52).
+MOP_ROUTE_MODELS = {"dreame.vacuum.r9445a", "mova.vacuum.r9504a", "mova.vacuum.r2427a", "dreame.vacuum.r2473"}
 
 
 def select_options(suffix, model=None):

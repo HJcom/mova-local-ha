@@ -708,12 +708,46 @@ class MapEdit:
         }
         self.send_commands = {"selected_map": self._command(self._map_select),
                               "map_rotation": self._command(self._map_rotate)}
+        self.commands = {"select/selected_map": self._select_command}
+        self._options = (None, {}, None)  # (/9 stat key, {option: map id}, the selected option)
+
+    def _map_options(self):
+        """({option: map id}, selected option) of the saved maps; decoded again only when /9 changes."""
+        try:
+            st = self._saved_file().stat()
+            fresh = None if self._options[0] == (st.st_mtime_ns, st.st_size) else self._saved()
+        except (AttributeError, OSError, Refused):
+            return {}, None
+        if fresh is not None:
+            saved, _, key = fresh
+            maps = [m for m in saved["maps"] if m["map_id"] is not None]
+            names = [m["name"] or f"Map {m['map_id']}" for m in maps]
+            options, current = {}, None
+            for m, name in zip(maps, names):
+                option = f"{name} ({m['map_id']})" if names.count(name) > 1 else name
+                options[option] = m["map_id"]
+                current = option if m["selected"] else current
+            self._options = (key, options, current)
+        return self._options[1:]
 
     def configs(self, ctx):
-        return ()
+        options, _ = self._map_options()
+        if len(options) > 1:  # one map: nothing to choose
+            yield "select", "selected_map", {"name": "Selected Map", "icon": "mdi:floor-plan", "options": list(options)}
 
     def states(self, ctx):
-        return {}
+        options, current = self._map_options()
+        return {"selected_map": (current, {"map_id": options.get(current)}, not entities.task_open(ctx.cache))}
+
+    async def _select_command(self, ctx, payload):
+        options, current = self._map_options()
+        option = payload.decode("utf-8", "replace")
+        if option not in options or option == current:
+            return
+        if entities.task_open(ctx.cache):
+            log.info("map not selected: a task is open")
+            return
+        await self.send_commands["selected_map"](ctx, {"map_id": options[option]})
 
     @staticmethod
     def _command(fn):

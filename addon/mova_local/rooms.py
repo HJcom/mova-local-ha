@@ -143,8 +143,9 @@ class Rooms:
     commands = {}
     send_commands = {}
 
-    def __init__(self, store, map_id=lambda: None, saved_model=lambda: None):
+    def __init__(self, store, map_id=lambda: None, saved_model=lambda: None, robot=None):
         self.store, self.map_id, self.saved_model = store, map_id, saved_model
+        self.robot = robot  # the device name, so a caller with several robots knows which one answers (#55)
         self._last = {}  # kind key -> (model value when sent, payload sent, _now() when sent), code-0 writes only
         self._lock = asyncio.Lock()
         self.routes = {
@@ -315,7 +316,7 @@ class Rooms:
 
     async def on_get(self, ctx, req, body):
         custom = ctx.value(*CUSTOMISED_CLEANING)
-        out = {"map": False, "pending": [], "customized_cleaning": None if custom is None else bool(custom),
+        out = {"robot": self.robot, "map": False, "pending": [], "customized_cleaning": None if custom is None else bool(custom),
                "order_form": None,
                "order": [], "rooms": [], "unpinned": list(UNPINNED)}
         m = ctx.map

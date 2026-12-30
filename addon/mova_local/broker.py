@@ -290,6 +290,8 @@ class Broker:
         while True:
             data = await asyncio.wait_for(s.reader.read(65536), timeout)
             if not data:
+                if s.client_id is None and not buf:
+                    log.info("client closed after TLS without a CONNECT: it may have refused the certificate")
                 return
             packets, buf = m.parse(buf + data)
             for pkt in packets:

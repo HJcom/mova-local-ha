@@ -665,6 +665,7 @@ class Camera:
         except CALL_ERRORS as e:
             log.warning("clip interupt failed: %s", type(e).__name__)
             return
+        log.debug("clip interupt answered code %.16r, shape %s", _code(result), _shape(result))
         if _code(result) != 0:  # inferred: logged only; the upload's own code decides whether the clip is good
             log.warning("clip interupt answered code %.16r", _code(result))
         self._open, self._ended = None, self._clock()
@@ -1008,6 +1009,7 @@ class Camera:
         await self.unlock(session)  # §4.1: without it, clips after the first came back -2
         self._open = name
         result = await self._clip_op("start", name, session)
+        log.debug("clip start answered code %.16r, shape %s", _code(result), _shape(result))
         if _code(result) != 0:  # inferred: VIDEO only says this of the 4/6; a refused start makes no clip either
             raise ClipFailed(f"aiReport start answered code {_code(result)!r:.16}")
         await asyncio.sleep(CLIP_S)
@@ -1020,6 +1022,7 @@ class Camera:
         value = json.dumps({"name": path, "object": obj, "pwd": ""}, separators=(",", ":"))
         result = await self.robot.call("action", {"siid": 4, "aiid": 6, "in": [{"piid": 10, "value": value}]},
                                        CALL_TIMEOUT)
+        log.debug("clip upload request answered code %.16r, shape %s", _code(result), _shape(result))
         if _code(result) != 0:
             raise ClipFailed(f"upload request answered code {_code(result)!r:.16}")
         upload = await self._wait_upload(obj)

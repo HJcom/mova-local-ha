@@ -1,6 +1,6 @@
 """Gallery (PHASE2 §A6, §E F7): obstacle photos, saved maps, Wi-Fi map, recovery maps and history maps.
 
-One provider, routes only (peer class "ha"); no entities. Pictures come from stored uploads; the only robot calls are
+One provider: routes (peer class "ha") and the sensor `obstacles`. Pictures come from stored uploads; the only robot calls are
 one 4/6 per obstacle photo (photos.py: guard ledger R2/R3, never twice) and action 6/4 on request (Wi-Fi map).
 A picture that cannot be shown is a 404 JSON {"available": false, "reason": ...}, never a broken image.
 
@@ -182,12 +182,17 @@ class Gallery:
         return self._photos
 
     def configs(self, ctx):
-        return ()  # shortcut: no camera entities (states() may not read files); add them if HA cards need them
+        # shortcut: no camera entities (states() may not read files); add them if HA cards need them
+        if obstacle_list(ctx.map) is not None:
+            yield "sensor", "obstacles", {"name": "Obstacles", "icon": "mdi:map-marker-alert"}
 
     # shortcut: every picture is rendered again on each GET (no PNG cache); add one keyed by file stat if slow
 
     def states(self, ctx):
-        return {}
+        """The live map's obstacles, as in GET /api/gallery (#21). A sensor of its own: the camera's attributes are
+        near Home Assistant's 16 kB recorder limit already."""
+        obs = obstacle_list(ctx.map)
+        return {} if obs is None else {"obstacles": (str(len(obs)), {"obstacles": obs}, True)}
 
     # ---- stored files ----
 

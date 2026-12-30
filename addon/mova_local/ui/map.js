@@ -193,15 +193,26 @@ function furnRotate(f) {
           op: f.op || "move"};
 }
 
+// A new width or depth (mm) around the same centre; null when it is not 0.5x to 2x the catalogue size, the add-on's
+// limit. resized: only then are w and h sent.
+function furnResize(f, w, h) {
+  const t = FURNITURE.find(x => x[0] === f.type);
+  if (!t) return null;
+  const base = f.angle % 180 ? [t[3], t[2]] : [t[2], t[3]];
+  if ([w, h].some((v, i) => !Number.isInteger(v) || v < Math.ceil(base[i] / 2) || v > 2 * base[i])) return null;
+  return {...f, w, h, box: [f.x - w / 2, f.y - h / 2, f.x + w / 2, f.y + h / 2], op: f.op || "move", resized: true};
+}
+
 // read: the funiture_info rows the ids index (the model's raw rows when S.furn was built); the add-on refuses a move
 // or remove when /9 changed since.
 function furnitureBody(mapId, items, read) {
   const body = {map_id: mapId};
+  // w, h only after a resize, as they are at the new angle: without them the add-on swaps them on a quarter turn
+  const size = f => f.resized ? {w: f.w, h: f.h} : {};
   items = items.filter(f => !f.fixed);  // types the app does not show are never edited
-  const add = items.filter(f => f.op === "add").map(f => ({type: f.type, x: f.x, y: f.y}));
-  // no w, h: the add-on swaps them itself on a quarter turn (slice F), so sending them swapped would swap twice
+  const add = items.filter(f => f.op === "add").map(f => ({type: f.type, x: f.x, y: f.y, ...size(f)}));
   const move = items.filter(f => f.op === "move" && f.id !== null)
-    .map(f => ({id: f.id, x: f.x, y: f.y, angle: f.angle}));
+    .map(f => ({id: f.id, x: f.x, y: f.y, angle: f.angle, ...size(f)}));
   const remove = items.filter(f => f.op === "remove" && f.id !== null).map(f => f.id);
   if (add.length) body.add = add;
   if (move.length) body.move = move;
@@ -806,6 +817,16 @@ function renderFurniture() {
       for (const [text, dx, dy] of [["Left", -100, 0], ["Right", 100, 0], ["Up", 0, 100], ["Down", 0, -100]]) {
         li.append(button(text, "furn-nudge", {n: i, dx, dy}, "Move " + f.name + " " + text.toLowerCase() + " 10 cm"));
       }
+      for (const [key, text] of [["w", "Width"], ["h", "Depth"]]) {
+        const label = el("label", null, text + " (mm) "), input = el("input");
+        input.id = "furn-" + key + "-" + i;
+        input.type = "number";
+        input.value = Math.round(f[key]);
+        input.setAttribute("aria-label", text + " of " + f.name + " in mm");
+        label.append(input);
+        li.append(label);
+      }
+      li.append(button("Resize", "furn-resize", {n: i}, "Use this width and depth for " + f.name));
       if (f.id !== null) li.append(button("Rotate 90", "furn-rotate", {n: i}, "Rotate " + f.name + " 90 degrees"));
     }
     if (!f.fixed) {
@@ -1446,6 +1467,18 @@ async function doFurnRotate(b) {
   say("Rotated here. Send the furniture changes to apply it.");
 }
 
+async function doFurnResize(b) {
+  const i = Number(b.dataset.n), f = furnResize(S.furn[i], int("furn-w-" + i), int("furn-h-" + i));
+  if (!f) {
+    say("Width and depth must be whole millimetres, from half to twice the size in the type list.");
+    return;
+  }
+  S.furn[i] = f;
+  renderOverlay();
+  renderFurniture();
+  say("Resized here. Send the furniture changes to apply it.");
+}
+
 async function doFurnRemove(b) {
   const i = Number(b.dataset.n), f = S.furn[i];
   if (f.op === "add") S.furn.splice(i, 1);  // never sent: just dropped
@@ -1819,7 +1852,8 @@ const ROW_ACTIONS = {
   "rename-room": doRenameRoom, "room-type": doRoomType, "room-hidden": doRoomHidden, "room-order": doRoomOrder,
   "room-settings": doRoomSettings, "room-floor": doRoomFloor, "remove-zone": doRemoveZone, "pick-zone": doPickZone,
   "carpet-remove": doCarpetRemove, "carpet-drop": doCarpetDrop, "carpet-cleanset": doCarpetCleanset,
-  "furn-nudge": doFurnNudge, "furn-rotate": doFurnRotate, "furn-remove": doFurnRemove,
+  "furn-nudge": doFurnNudge, "furn-rotate": doFurnRotate, "furn-resize": doFurnResize,
+  "furn-remove": doFurnRemove,
   "sc-tasks": doShortcutTasks, "sc-run": doShortcutRun, "sc-rename": doShortcutRename, "sc-pin": doShortcutPin, "sc-edit": doShortcutEdit,
   "cruise-enable": doCruiseEnable, "cruise-delete": doCruiseDelete, "cruise-point-remove": doCruisePointRemove,
   "dnd-enable": doDndEnable, "dnd-delete": doDndDelete,

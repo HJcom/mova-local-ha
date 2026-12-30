@@ -54,6 +54,7 @@ log = logging.getLogger(__name__)
 
 SUPERVISOR = "http://supervisor"  # Supervisor REST API (hassio_api); tests point it at a fake
 SUPERVISOR_TIMEOUT = 10.0
+INGRESS_RETRY = 10.0  # seconds between two asks for the ingress port
 RESTART_DELAY = 0.5  # s: the answer goes out before the Supervisor stops this process
 PREFLIGHT_PERIOD = 10.0
 EDIT_REFRESH_DELAY = 2.0  # [inferred]: s after a 6/2 reply, so the frame asked for shows the edit
@@ -158,6 +159,25 @@ async def supervisor_get(path):
         log.warning("Supervisor %s failed: %s", path, type(e).__name__)
         return None
     return data if isinstance(data, dict) else None
+
+
+async def open_ingress(app, hosts, web_port, serve):
+    """Open the page on the port the Supervisor picked for ingress (`ingress_port: 0`). Asks until it is known: without
+    it the add-on's page does not open. An older config.yaml may still say 8099; web_port then answers already."""
+    while True:
+        port = (await supervisor_get("/addons/self/info") or {}).get("ingress_port")
+        if type(port) is int and 0 < port < 65536:
+            if port == web_port:
+                return
+            try:
+                app.ingress = await serve(hosts, port)
+                log.info("ingress page on port %d", port)
+                return
+            except OSError as e:
+                log.warning("ingress port %d not opened: %s", port, type(e).__name__)
+        else:
+            log.warning("the Supervisor gave no ingress port: the page cannot open yet, asking again")
+        await asyncio.sleep(INGRESS_RETRY)
 
 
 def _resolves(host):
@@ -548,7 +568,7 @@ def _extra_robot(app, cfg, store, setup_mode):
         station.Station(robot, store),
         settings.Settings(cfg.device_model),
         robot_gallery := gallery.Gallery(store, forward.saved_map_file, cfg.obstacle_photos),
-        rooms.Rooms(store, sel, model),
+        rooms.Rooms(store, sel, model, cfg.device_name),
         edit,
         shortcuts.Shortcuts(guard, store, sel, model),
         cruise.Cruise(sel),
@@ -600,7 +620,10 @@ async def start(cfg, root, host=None):
     tls = None if setup_mode else tls_context(cfg.tls_cert_file, cfg.tls_key_file)  # raises before anything listens
     api_tls = tls
     if not setup_mode and cfg.integration_api and cfg.api_tls_cert_file:
-        api_tls = tls_context(cfg.api_tls_cert_file, cfg.api_tls_key_file)
+        try:
+            api_tls = tls_context(cfg.api_tls_cert_file, cfg.api_tls_key_file)
+        except OSError as e:  # ssl.SSLError is one too; its own text names no option
+            raise config.ConfigError(f"api_tls_cert_file, api_tls_key_file: cannot be loaded ({type(e).__name__})") from None
     if not cfg.advertise_host:
         cfg = dataclasses.replace(cfg, advertise_host=await find_advertise_host())
         log.info("advertise_host not set: using %s (confirm it on the setup page)", cfg.advertise_host or "none")
@@ -621,7 +644,7 @@ async def start(cfg, root, host=None):
     where = binds(cfg, host)
     app = SimpleNamespace(cfg=cfg, store=store, setup_mode=setup_mode, hub=None, dns=None, dns_error=None,
                           api_server=None, uploads=None, uploads_handler=None, discovery=None, robot_peer=None,
-                          held=set(), tasks=set(), photo_export=None, album=None, take_photo=None)
+                          held=set(), tasks=set(), ingress=None, photo_export=None, album=None, take_photo=None)
     app.ports = port_list(cfg, setup_mode)
     app.port_results = await preflight.check_ports(app.ports)  # O1: before our own listeners hold them
 
@@ -652,7 +675,8 @@ async def start(cfg, root, host=None):
         station.Station(robot, store),  # before settings: on a shared suffix the first provider wins (provider.py)
         settings.Settings(cfg.device_model),
         app_gallery := gallery.Gallery(store, forward.saved_map_file, cfg.obstacle_photos),
-        rooms.Rooms(store, sel, functools.partial(rooms.selected_model, forward.saved_map_file)),  # nsm: map id, /9
+        rooms.Rooms(store, sel, functools.partial(rooms.selected_model, forward.saved_map_file),  # nsm: map id, /9
+                    cfg.device_name),
         edit,
         onboard.Onboard(store, options, camera=camera),  # the camera PIN routes (PLAN3 slice D)
         app.setup_routes,
@@ -730,7 +754,7 @@ async def start(cfg, root, host=None):
         log.warning("album_export needs photo_export on (and a TLS pair): album export is not running")
 
     def state():
-        return {**robot.state(), "setup_mode": setup_mode,
+        return {**robot.state(), "robot": cfg.device_name, "setup_mode": setup_mode,
                 "photo_export": app.photo_export.status() if app.photo_export is not None else None,
                 "album_export": app.album.status() if app.album is not None and app.album.sink is not None else None,
                 "take_photo": app.take_photo.status() if app.take_photo is not None else None,
@@ -739,10 +763,17 @@ async def start(cfg, root, host=None):
                                                      "seen": app.dns.seen() if app.dns is not None else []}}
     # the debug endpoint gets robot.call with the DEBUG origin fixed here, never the broker (RULES §4).
     # inferred: a debug get is one raw call (no blocks of 12, no cache update, no push to the integration)
-    app.web = await web.serve(where["web"], cfg.web_port, state,
-                              lambda method, params: robot.call(method, params, web.COMMAND_TIMEOUT, DEBUG),
-                              camera, app.extras, app.say, forward.saved_map_file, ctx=ctx, device_ip=cfg.device_ip)
+    def serve_page(hosts, port):
+        return web.serve(hosts, port, state,
+                         lambda method, params: robot.call(method, params, web.COMMAND_TIMEOUT, DEBUG),
+                         camera, app.extras, app.say, forward.saved_map_file, ctx=ctx, device_ip=cfg.device_ip)
+    app.web = await serve_page(where["web"], cfg.web_port)
     app.held.add((cfg.web_port, "tcp"))
+    if host is None and web.SUPERVISOR_GATEWAY in where["web"]:
+        task = asyncio.get_running_loop().create_task(
+            open_ingress(app, [web.SUPERVISOR_GATEWAY], cfg.web_port, serve_page))
+        app.tasks.add(task)
+        task.add_done_callback(app.tasks.discard)
     if cfg.mqtt_host and not setup_mode:  # RULES §2: empty = no discovery entities
         app.discovery = Discovery(cfg, broker, robot, store, app.extras, voices.Voices(robot, cfg), forward, ctx=ctx,
                                   photos=app.photo_export)
@@ -773,7 +804,7 @@ async def stop(app):
     for task in list(app.tasks):
         task.cancel()
     await asyncio.gather(*app.tasks, return_exceptions=True)
-    for server in (app.web, app.uploads, app.api_server):
+    for server in (app.web, app.ingress, app.uploads, app.api_server):
         if server is not None:
             await httpd.stop(server)
     if app.hub is not None:

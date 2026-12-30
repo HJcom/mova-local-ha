@@ -232,6 +232,7 @@ def rooms(frame, layout):
     boxes = bounds(room, w, h)
     seg_inf = tail.get("seg_inf") if isinstance(tail.get("seg_inf"), dict) else {}
     colour = _colours(boxes, seg_inf, room, w, h)
+    hidden = tail.get("delsr") if isinstance(tail.get("delsr"), list) else []
     out = {}
     for rid in sorted(boxes):
         b = boxes[rid]
@@ -243,6 +244,8 @@ def rooms(frame, layout):
              "x": left + lx * g + g // 2, "y": top + ly * g + g // 2}
         if custom:
             r["custom_name"] = custom
+        if rid in hidden:  # only on a hidden room: the card's plan leaves these out (#69)
+            r["hidden"] = True
         out[str(rid)] = r
     return out, room, (left, top)
 
