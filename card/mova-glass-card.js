@@ -1,5 +1,5 @@
 // mova-glass-card: Home Assistant card for the MOVA V50 Ultra (mova-local add-on). One file, no dependency.
-const VERSION = "0.1.31";
+const VERSION = "0.1.32";
 
 const STYLE = `
 :host{display:block;height:100%}
@@ -404,6 +404,9 @@ svg.g{width:20px;height:20px;flex:none;fill:currentColor}
 .nrow .dot{width:10px;height:10px;border-radius:50%;flex:none;background:currentColor}
 .nrow div{flex:1;min-width:0}
 .nrow b{display:block;font-size:16px;font-weight:700}
+.nrow select{flex:none;max-width:55%;min-height:44px;font:inherit;font-size:16px;font-weight:600;color:var(--label);background:transparent;border:0;cursor:pointer;text-align:right;text-align-last:right}
+.nrow select option{color:#000;background:#fff}
+.washbox[hidden]{display:none}
 .nrow small{display:block;font-size:13px;font-weight:500;color:var(--label2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shlist{display:flex;flex-direction:column;gap:12px}
 .scrow{display:flex;align-items:center;gap:18px;min-height:84px;border-radius:30px;padding:12px 14px 12px 22px}
@@ -600,6 +603,9 @@ const CARE = [["main_brush", "Main brush", "Main brush"], ["side_brush", "Side b
 const BAD = new Set(["unavailable", "unknown", "", undefined, null]);
 
 const nice = (n) => (n ? n.charAt(0) + n.slice(1).toLowerCase() : "");
+// mop washing rows on the Care pane: [entity suffix, domain, label]. A row shows only while its entity is available
+const WASH = [["self_clean_enabled", "switch", "Wash mops automatically"], ["self_clean_frequency", "select", "How often"],
+  ["self_clean_area", "number", "Wash after"], ["self_clean_time", "number", "Wash after"]];
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 let NOISE = null;
@@ -1133,6 +1139,7 @@ const HTML = `
       <div class="rings"></div>
       <div class="ctitle t" style="margin-top:20px"><b>Station</b><span class="lastc"></span></div>
       <div class="stiles"></div>
+      <div class="washbox" hidden><div class="ctitle t" style="margin-top:20px"><b>Mop washing</b><span>During a clean</span></div><div class="nlist washset"></div></div>
       <div class="ctitle t" style="margin-top:20px"><b>Next care</b><span>Lowest first</span></div>
       <div class="nlist"></div>
       <div class="phsh"><div class="ctitle t" style="margin-top:20px"><b>Shortcuts</b></div><div class="shlist"></div><div class="sched t"></div></div>
@@ -1189,6 +1196,7 @@ class MovaGlassCard extends HTMLElement {
       camera: config.camera_entity || `camera.${p}_realtime`,
     };
     Object.keys(TANKS).forEach((k) => { if (k !== "mop_pad") this._e[k] = id("sensor", k); });
+    WASH.forEach(([k, d]) => { this._e[k] = id(d, k); });
     CARE.forEach(([k]) => { this._e[k] = id("sensor", `${k}_left`); this._e[k + "_h"] = id("sensor", `${k}_time_left`); });
     this._M = buildModel(config); this._zKey = null;
     this._planKey = null; this._sel = []; this._zone = null;
@@ -1265,6 +1273,7 @@ class MovaGlassCard extends HTMLElement {
     this.$$(".seg.speed button").forEach((b) => b.addEventListener("click", () => { this._speed = b.dataset.speed; this.$$(".seg.speed button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); }); this._seat(); }));
     this._bindSlider(); this._bindPlan(); this._bindJoy();
     this.$(".hist").addEventListener("change", (ev) => this._pickTrack(ev.target.value));
+    this.$(".washset").addEventListener("change", (ev) => this._setWash(ev.target.dataset.k, ev.target.value));
     const vin = this.$(".volpop input");
     vin.addEventListener("input", () => { this.$(".volpop b").textContent = vin.value; });
     vin.addEventListener("change", () => this.call("vol", "number", "set_value", { value: +vin.value }, { entity_id: this._e.volume }));
@@ -1620,7 +1629,7 @@ class MovaGlassCard extends HTMLElement {
     if (!M) { setup.innerHTML = "<div><b>Add the plan to the card config.</b><br>Run <b>tools/export_plan.py</b> on the add-on's map and paste its output under <b>plan:</b>.</div>"; this.$(".pfoot .f1").textContent = ""; this.$(".pfoot .f2").textContent = ""; return; }
     const mp = this._mapAttrs();
     // staleness: a known map id or room list that differs from the plan's. Unknown is not stale
-    const roomIds = mp.rooms && typeof mp.rooms === "object" ? Object.keys(mp.rooms).map(String).sort().join() : null;
+    const roomIds = mp.rooms && typeof mp.rooms === "object" ? Object.keys(mp.rooms).filter((k) => !(mp.rooms[k] && mp.rooms[k].hidden)).sort().join() : null; // the plan has no hidden rooms
     const stale = (mp.mapId != null && String(mp.mapId) !== String(M.map_id)) || (roomIds != null && roomIds !== M.rooms.map((r) => String(r.id)).sort().join());
     this.$(".banner").classList.toggle("on", stale);
     this.$('[data-act="vol"]').disabled = !this.online;
@@ -2135,13 +2144,39 @@ class MovaGlassCard extends HTMLElement {
       }).join("");
       const low = rings.filter((r) => r.v != null).sort((a, b) => a.v - b.v).slice(0, 2);
       const items = (this.attr("maint", "items") || []).map((i) => typeof i === "string" ? i : i && (i.name || i.item)).filter(Boolean);
-      this.$(".nlist").innerHTML = items.map((i) => `<div class="lg panel nrow"><i class="dot" style="background:var(--amber);color:var(--amber)"></i><div class="t"><b>${esc(nice(String(i).replace(/_/g, " ")))}</b><small>Reported by the robot</small></div></div>`).join("")
+      this.$(".nlist:not(.washset)").innerHTML = items.map((i) => `<div class="lg panel nrow"><i class="dot" style="background:var(--amber);color:var(--amber)"></i><div class="t"><b>${esc(nice(String(i).replace(/_/g, " ")))}</b><small>Reported by the robot</small></div></div>`).join("")
         + low.map((r) => { const c = r.v >= 70 ? "var(--green)" : r.v >= 40 ? "#C7D63A" : "var(--amber)"; return `<div class="lg panel nrow"><i class="dot" style="background:${c};color:${c}"></i><div class="t"><b>${r.act}</b><small>${r.n} at ${Math.round(r.v)} %${r.h != null ? ` · about ${Math.round(r.h)} h of use left` : ""}</small></div></div>`; }).join("");
     }
     const tiles = [["clean_water_tank_status", "Clean water"], ["dirty_water_tank_status", "Dirty water"], ["dust_bag_status", "Dust bag"], ["detergent_status", "Detergent"], ["mop_pad", "Mop pads"]]
       .map(([k, n]) => { const [w, look] = this._look(k); return `<div class="lg panel stile ${look === "ok" ? "" : look === "off" ? "off" : "warn"}"><b class="t"><i></i>${esc(w)}</b><span class="t">${n}</span></div>`; }).join("");
     if (tiles !== this._tilesKey) { this._tilesKey = tiles; this.$(".stiles").innerHTML = tiles; }
     this.$(".lastc").innerHTML = this._lastClean();
+    this._washRows();
+  }
+  _washRows() {
+    if (WASH.some(([k]) => this._pend["wash:" + k])) return; // sending: the picker keeps the choice until the robot's answer
+    const rows = WASH.filter(([k]) => this.ok(k)).map(([k, d, n]) => {
+      const v = this.sv(k), a = (x) => this.attr(k, x);
+      let opts;
+      if (d === "switch") opts = [["on", "On"], ["off", "Off"]];
+      else if (d === "select") opts = (a("options") || []).map((o) => [o, o.charAt(0).toUpperCase() + o.slice(1).replace(/_/g, " ")]);
+      else {
+        const lo = +a("min"), hi = +a("max"), step = +a("step") || 1, unit = a("unit_of_measurement") || "", all = new Set([+v]);
+        for (let i = lo; i <= hi && all.size < 200; i += step) all.add(i);
+        opts = [...all].sort((x, y) => x - y).map((o) => [String(o), `${o} ${unit}`]);
+      }
+      const now = d === "number" ? String(+v) : v;
+      return `<div class="lg panel nrow"><div class="t"><b>${n}</b></div><select data-k="${k}" aria-label="${n}">${opts.map(([o, t]) => `<option value="${esc(o)}"${o === now ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
+    }).join("");
+    if (rows === this._washKey) return;
+    this._washKey = rows; this.$(".washset").innerHTML = rows; this.$(".washbox").hidden = !rows;
+  }
+  _setWash(k, v) {
+    const d = WASH.find((w) => w[0] === k)[1], to = { entity_id: this._e[k] };
+    this._washKey = null; // drawn again from the entity once the answer is in, so a refused change does not stay on screen
+    if (d === "switch") this.call("wash:" + k, "switch", "turn_" + v, {}, to);
+    else if (d === "select") this.call("wash:" + k, "select", "select_option", { option: v }, to);
+    else this.call("wash:" + k, "number", "set_value", { value: +v }, to);
   }
   _shortcuts() {
     const list = this.attr("shortcuts", "shortcuts"), sch = this.attr("schedules", "schedules");
