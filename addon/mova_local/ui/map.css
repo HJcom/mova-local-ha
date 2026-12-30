@@ -7,7 +7,11 @@
     --sill: #4db6ac; --curtain: #f48fb1; --low: #bcaaa4; --carpet: #d4e157; --furn: #b0bec5; }
 }
 body { margin: 0; padding: 1rem; font: 16px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--bg); }
-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; position: sticky; top: 0; z-index: 1;
+  margin: 0 -1rem; padding: .3rem 1rem; background: var(--bg); border-bottom: 1px solid var(--line); }
+header p { margin: .3rem 0; }
+#pending { flex-basis: 100%; margin: 0; }
+#pending[hidden] { display: none; }
 h1 { margin: 0; font-size: 1.5rem; }
 h2 { margin: 1.5rem 0 .5rem; font-size: 1.2rem; border-bottom: 1px solid var(--line); }
 h3 { margin: 1rem 0 .25rem; font-size: 1rem; }
@@ -30,7 +34,9 @@ caption { text-align: left; color: var(--muted); }
 
 #stage { position: relative; display: inline-block; width: min(100%, 48rem); border: 1px solid var(--line); }
 #map-img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
-#overlay { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+#overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+#overlay.drawing { touch-action: pinch-zoom; cursor: crosshair; }
+#overlay.moving { cursor: move; }
 #overlay text { fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: .2em; }
 #overlay rect, #overlay line, #overlay circle, #overlay ellipse { vector-effect: non-scaling-stroke; }
 
@@ -53,6 +59,8 @@ caption { text-align: left; color: var(--muted); }
 .removed { opacity: .35; }
 .changed { stroke-dasharray: 4 3; }
 .drag { fill: none; stroke: var(--focus); stroke-width: 2; stroke-dasharray: 6 3; }
+.picked-shape { fill: none; stroke: var(--focus); stroke-width: 4; }
+.handle { fill: var(--bg); stroke: var(--focus); stroke-width: 3; }
 .robot, .dock { fill: var(--robot); stroke: var(--bg); stroke-width: 2; }
 .dock { fill: var(--muted); }
 .room-label.hidden-room { font-style: italic; }

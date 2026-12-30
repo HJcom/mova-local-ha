@@ -117,6 +117,32 @@ def test_html_references_only_its_own_assets():
     assert sorted(refs) == ["map.css", "map.js"]  # relative: ingress prefixes the path
 
 
+def twice(names):
+    return sorted({n for n in names if names.count(n) > 1})
+
+
+def test_ids_and_functions_are_unique():
+    """Two controls with the id map-select and two functions doSelectMap: opening the list of saved maps selected a
+    map, and "Use this map" sent another one than the chosen one."""
+    def ids(html):
+        return re.findall(r'\bid="([^"]+)"', html)
+
+    def names(js):
+        return re.findall(r"^(?:async )?function (\w+)\(", js, re.M)
+    assert twice(ids(HTML)) == [] and twice(names(JS)) == []
+    assert twice(ids(HTML + '<button id="undo">')) == ["undo"]  # the check can fail
+    assert twice(names(JS + "\nasync function doUndo() {\n}\n")) == ["doUndo"]
+
+
+def test_click_actions_are_on_buttons_and_each_map_list_has_its_own():
+    buttons = set(re.findall(r'<button\b[^>]*\bid="([^"]+)"', HTML))
+    assert set(table_keys("CLICKS")) <= buttons  # a click action on a select runs when it is only opened
+    funcs = functions()
+    assert '"map-select-btn": doUseMap' in JS and '"map-pick-btn": doSelectMap' in JS
+    assert '"api/mapedit/map/select", {map_id: int("map-select")}' in funcs["doUseMap"]
+    assert 'int("map-pick")' in funcs["doSelectMap"] and '"api/mapedit/select"' in funcs["doSelectMap"]
+
+
 def test_no_inline_script_style_or_handlers():
     assert not re.search(r"<script(?![^>]*\bsrc=)", HTML)
     assert not re.search(r"<style\b|\sstyle\s*=", HTML, re.I)
@@ -401,6 +427,57 @@ def test_list_bodies_echo_kept_items_raw_in_node(tmp_path):
     assert ell == [100, 51, 100, 51] and q == [0, 1, 2, 1, 2, 3, 0, 3]
 
 
+def test_move_and_resize_a_shape_in_node(tmp_path):
+    out = run_js(tmp_path, """(() => {
+      const zone = {box: [10, 20, 30, 40], raw: [30, 40, 10, 20, 0]}, turned = {box: [10, 20, 30, 40], raw: [30, 40, 10, 20, 15]};
+      const line = {box: [0, 0, 0, 100], raw: [0, 0, 0, 100]}, marked = {box: [0, 0, 0, 100], raw: [0, 0, 0, 100, 1]}, area = {box: [0, 0, 100, 50], raw: [0, 0, 100, 0, 100, 50, 0, 50]};
+      const slanted = {box: [0, 0, 100, 60], raw: [0, 10, 100, 0, 100, 50, 0, 60]}, odd = {box: null, raw: "odd"};
+      const sent = (kind, i) => i && itemOut(kind, i);
+      const again = movedItem("no_go", movedItem("no_go", turned, null, 5, 0), null, 0, 5);
+      const lists = {no_go: [{box: [0, 0, 1000, 1000], raw: null}, {box: [400, 400, 600, 600], raw: null}, odd],
+                     walls: [{box: [0, 500, 1000, 500], raw: null}]};
+      return [sent("no_go", movedItem("no_go", zone, null, 100, -10)), sent("no_go", again),
+              sent("no_go", movedItem("no_go", zone, [2, 1], 5, 50)), sent("passable", movedItem("passable", line, null, 7, 0)),
+              sent("walls", movedItem("walls", {box: [0, 0, 100, 0], raw: null}, [0, 1], 300, 0)),
+              sent("low_lying", movedItem("low_lying", slanted, null, 1, 2)),
+              sent("low_lying", movedItem("low_lying", area, [2, 3], 10, 10)),
+              [canResize("no_go", zone), canResize("no_go", turned), canResize("low_lying", area), canResize("low_lying", slanted),
+               itemCoords("no_go", odd), itemCoords("passable", marked), typedItem("passable", {...marked}, [1, 0, 1, 9])],
+              sent("no_go", typedItem("no_go", turned, [11, 21, 31, 41])), typedItem("no_go", turned, [11, 21, 99, 99]),
+              shapeAt(lists, {x: 100, y: 100}, 50), shapeAt(lists, {x: 450, y: 450}, 10), shapeAt(lists, {x: 450, y: 480}, 50),
+              shapeAt(lists, {x: 5000, y: 0}, 50),
+              handleAt("no_go", lists.no_go[1], {x: 610, y: 610}, 50), handleAt("no_go", lists.no_go[1], {x: 500, y: 500}, 900),
+              handleAt("no_go", turned, {x: 10, y: 20}, 50), zone.raw];
+    })()""")
+    (moved, again, resized, sill, wall, slanted, area, can, typed, refused, big, small, near_line, nothing, corner, middle,
+     no_handle, untouched) = out
+    assert moved == [130, 30, 110, 10, 0]  # every value as the robot holds it, shifted
+    assert again == [35, 45, 15, 25, 15]  # moved twice: the angle stays
+    assert resized == [10, 40, 35, 70]  # dragged past the other side: corners sorted again
+    assert sill == [7, 0, 7, 100]  # the add-on takes 4 values for a new line
+    assert wall == [300, 0, 100, 0]  # a line keeps its direction
+    assert slanted == [1, 12, 101, 2, 101, 52, 1, 62] and area == [0, 0, 110, 0, 110, 60, 0, 60]
+    assert can == [True, False, True, False, None, None, None]  # a 5th value nobody can name: never moved, so never lost
+    assert typed == [31, 41, 11, 21, 15] and refused is None  # a turned zone moves, it is never resized
+    assert big == {"kind": "no_go", "n": 0} and small == {"kind": "no_go", "n": 1}
+    assert near_line == {"kind": "walls", "n": 0} and nothing is None
+    assert corner == [2, 3] and middle is None and no_handle is None
+    assert untouched == [30, 40, 10, 20, 0]
+
+
+def test_moved_shapes_are_accepted_by_the_add_on():
+    from mova_local import mapdata
+    model = mapdata.decode({"vw": {"rect": [[30, 40, 10, 20, 15]]}, "vws": {"vwsl": [[0, 0, 0, 100]]}})
+    assert mapedit.set_zones(model, {"rect": [[130, 30, 110, 10, 15]]})[0]["vw"]["rect"] == [[130, 30, 110, 10, 15]]
+    assert mapedit.set_thresholds(model, {"vwsl": [[7, 0, 7, 100]]})[0]["vws"]["vwsl"] == [[7, 0, 7, 100]]
+
+
+def test_map_edits_wait_for_the_new_map():
+    for name, body in functions().items():  # every undoable edit whose result shows on the map
+        if re.search(r'post\("api/mapedit/(?!x/|carpets/cleanset|map/re|map/ro)', body):
+            assert "sendEdit(" in body or "sendGroup(" in body, name
+
+
 def test_carpet_and_furniture_bodies_in_node(tmp_path):
     out = run_js(tmp_path, """(() => {
       const model = [{id: 0, type: 22, name: "Plants", w: 300, h: 300, x: 0, y: 0, angle: 0, edit_type: 0,
@@ -658,6 +735,24 @@ def test_api_map_with_no_selected_map_and_bad_file(tmp_path):
     f.write_text("not json")
     _, body, _ = get_map(page.MapPage(lambda: f, lambda: None))
     assert body["map"] is False
+
+
+def test_api_map_says_why_a_saved_map_cannot_be_read_and_logs_it_once(tmp_path, monkeypatch, caplog):
+    def broken(frame):
+        raise AttributeError("'list' object has no attribute 'get'")
+    f = saved_file(tmp_path)
+    p = page.MapPage(lambda: f, lambda: None)
+    before = get_map(p)[1]["version"]
+    monkeypatch.setattr(page.mapdata, "from_frame", broken)
+    f.write_text(f.read_text() + " ")  # the robot uploads /9 again
+    for _ in range(2):
+        body = get_map(p)[1]
+        assert body["map"] is False and "cannot be read (AttributeError)" in body["reason"]  # not "no saved map yet" (#49)
+    assert len([r for r in caplog.records if r.exc_info]) == 1
+    assert body["version"] not in (None, before)  # the page sees that a new upload landed
+    f.unlink()
+    body = get_map(p)[1]
+    assert "no saved map list yet" in body["reason"] and body["version"] is None
 
 
 def test_image_is_the_png_of_the_same_build(tmp_path):

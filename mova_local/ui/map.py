@@ -15,6 +15,7 @@ their own actions only; 6.7 only on the "Read state" button.
 
 GET /api/map (peer "ha"), the selected saved map of upload /9, the map MapEdit edits and takes inverses from:
     {"map": bool, "reason": str | None, "destructive_enabled": bool, "maps": [{"map_id", "name", "selected"}],
+     "version": str | None,                              # changes with every upload /9: the page waits for it
      "map_id", "name", "rotation",                       # name: saved name, else "Map <id>" (F5's confirm rule)
      "left", "top", "grid", "width", "height", "scale",  # image pixel = ((x - left) / grid * scale,
                                                          #                (top + height * grid - y) / grid * scale)
@@ -39,7 +40,7 @@ GET /api/map (peer "ha"), the selected saved map of upload /9, the map MapEdit e
                                          # (the robot's own detection, mapimg.carpet_cells): cell columns x0 to x1 - 1
      "carpets_found": [[x0, y0, x1, y1], ...]}  # the boxes of the carpets the robot found (carpet_polygon,
                                          # else carpet_info: mapdata's carpets.detected); "carpets" are those added
-    With "map" false only "reason", "destructive_enabled" and "maps" are filled.
+    With "map" false only "reason", "destructive_enabled", "maps" and "version" are filled.
 GET /api/map/image (peer "ha"): the PNG of the same mapimg.build, so the numbers above match its pixels.
 GET /api/map/path (peer "ha"): the robot's path and obstacles of the current or last clean (forward.path_view), or
     of a past clean from its history map (gallery.Gallery.history, forward.history_track); shape in ENTITIES §6.7.
@@ -51,6 +52,7 @@ Wiring (slice W, __main__.py), one line in the provider list (edit = the mapedit
     providers = [..., ui.map.MapPage(forward.saved_map_file, lambda: forward.live, lambda: edit.destructive_enabled,
                                     forward, gallery)]
 """
+import logging
 import math
 import re
 import urllib.parse
@@ -58,6 +60,8 @@ from pathlib import Path
 
 from .. import entities, mapdata, mapimg
 from ..forward import history_track
+
+log = logging.getLogger(__name__)
 
 _DIR = Path(__file__).parent
 _CSP = "default-src 'self'; object-src 'none'; base-uri 'none'"  # the page has no inline script or style
@@ -154,6 +158,7 @@ class MapPage:
         forward.Forward whose path GET /api/map/path serves; gallery: the gallery.Gallery whose history maps it reads."""
         self._saved_file, self._live_frame, self._destructive = saved_file, live_frame, destructive_enabled
         self._forward, self._gallery = forward, gallery
+        self._error = None  # why the newest /9 cannot be read, or None
         self._cache = None  # (/9 stat key, (saved list, selected entry, SavedMap or None, model or None))
         self.routes = {("GET", "/map"): (_file("map.html"), "ingress"),
                        ("GET", "/map.css"): (_file("map.css"), "ingress"),
@@ -169,28 +174,39 @@ class MapPage:
         return {}
 
     def _selected(self):
-        """(saved list or None, selected entry or None, SavedMap or None, model or None), cached by the /9 stat."""
+        """(saved list or None, selected entry or None, SavedMap or None, model or None), cached by the /9 stat.
+        A /9 that cannot be read is logged once per upload; the reason is in self._error."""
         path = self._saved_file()
         try:
             st = path.stat()
             key = (st.st_mtime_ns, st.st_size)
-            if self._cache is None or self._cache[0] != key:
-                saved = mapdata.saved_maps(path.read_bytes())
-                entry = next((m for m in saved["maps"] if m["selected"]), None)
-                frame = entry["frame"] if entry else None
-                built = mapimg.build(frame) if frame is not None else None
-                self._cache = key, (saved, entry, built, mapdata.from_frame(frame) if built else None)
+            if self._cache is not None and self._cache[0] == key:
+                return self._cache[1]
+            data = path.read_bytes()
         except (AttributeError, OSError):
+            self._cache = self._error = None
             return None, None, None, None
-        return self._cache[1]
+        self._error, out = None, (None, None, None, None)
+        try:
+            saved = mapdata.saved_maps(data)
+            entry = next((m for m in saved["maps"] if m["selected"]), None)
+            frame = entry["frame"] if entry else None
+            built = mapimg.build(frame) if frame is not None else None
+            out = saved, entry, built, mapdata.from_frame(frame) if built else None
+        except Exception as e:  # robot data: say what failed instead of "no map yet" (#49)
+            log.exception("the saved map list (upload /9) cannot be read")
+            self._error = f"the saved map list cannot be read ({type(e).__name__}): see the add-on log"
+        self._cache = key, out
+        return out
 
     async def _map(self, ctx, req, body):
         saved, entry, built, model = self._selected()
         out = {"map": False, "reason": None, "destructive_enabled": bool(self._destructive()),
+               "version": "-".join(map(str, self._cache[0])) if self._cache else None,
                "maps": [{"map_id": m["map_id"], "name": m["name"] or f"Map {m['map_id']}", "selected": m["selected"]}
                         for m in (saved or {}).get("maps", ()) if m["map_id"] is not None]}
         if built is None:
-            out["reason"] = ("no saved map list yet (upload /9)" if saved is None else "no map is selected" if entry
+            out["reason"] = self._error or ("no saved map list yet (upload /9)" if saved is None else "no map is selected" if entry
                              is None else "the selected map cannot be decoded")
             return 200, out, {}
         live = self._live_frame()

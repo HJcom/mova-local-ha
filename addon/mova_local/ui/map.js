@@ -55,7 +55,84 @@ function kindsOf(group) { return Object.keys(KINDS).filter(k => KINDS[k][4] === 
 // An item kept from the map goes back exactly as the robot holds it (raw); a new one is its box (a quad for an area).
 function itemOut(kind, item) {
   if (item.raw !== null && item.raw !== undefined) return item.raw;
+  if (item.coords) return item.coords.slice();  // moved: its own values (an angle, a slanted area), shifted
   return kind === "low_lying" ? quad(item.box) : item.box.slice();
+}
+
+// What the add-on takes for a changed item: whole numbers, 8 for an area, 4 and the angle for a rectangle, else 4.
+// null: values this page cannot read, or more of them than it knows (a saved threshold can hold a 5th, meaning unknown):
+// a moved item would lose them, so it cannot be moved.
+function itemCoords(kind, item) {
+  const v = itemOut(kind, item), low = kind === "low_lying";
+  if (!item.box || !Array.isArray(v) || v.length < (low ? 8 : 4)) return null;
+  if (v.length > (low ? 8 : KINDS[kind][3] === "rect" ? 5 : 4)) return null;
+  return v.every(x => typeof x === "number") ? v.map(Math.round) : null;
+}
+
+// Only a shape drawn square to the map can be resized: a turned one would not keep its corners.
+function canResize(kind, item) {
+  const v = itemCoords(kind, item);
+  if (!v) return false;
+  if (kind !== "low_lying") return !v[4];
+  return new Set(v.filter((x, i) => i % 2 === 0)).size <= 2 && new Set(v.filter((x, i) => i % 2)).size <= 2;
+}
+
+// handle null: the whole item by dx, dy mm. handle [i, j]: only box values i (x) and j (y) move.
+function movedItem(kind, item, handle, dx, dy) {
+  const b = item.box.map(Math.round);
+  if (!handle) {
+    const pts = kind === "low_lying" ? 8 : 4;
+    return {box: [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy], raw: null,
+            coords: itemCoords(kind, item).map((x, i) => i >= pts ? x : x + (i % 2 ? dy : dx))};
+  }
+  b[handle[0]] += dx;
+  b[handle[1]] += dy;
+  return {box: KINDS[kind][3] === "line" ? b : sorted(b), raw: null};
+}
+
+function sorted(b) {
+  return [Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3])];
+}
+
+// The item with a typed box: moved as a whole when the size is the same, else resized; null when it cannot be.
+function typedItem(kind, item, b) {
+  const o = item.box.map(Math.round), dx = b[0] - o[0], dy = b[1] - o[1];
+  if (b[2] - o[2] === dx && b[3] - o[3] === dy) return movedItem(kind, item, null, dx, dy);
+  return canResize(kind, item) ? {box: b.slice(), raw: null} : null;
+}
+
+function handles(kind) {
+  return KINDS[kind][3] === "line" ? [[0, 1], [2, 3]] : [[0, 1], [2, 1], [2, 3], [0, 3]];
+}
+
+// Distance in mm from q to an area (0 inside it), or to the line between a box's two points.
+function distance(b, q, area) {
+  if (area) return Math.hypot(Math.max(b[0] - q.x, 0, q.x - b[2]), Math.max(b[1] - q.y, 0, q.y - b[3]));
+  const dx = b[2] - b[0], dy = b[3] - b[1], len = dx * dx + dy * dy;
+  const t = len ? Math.max(0, Math.min(1, ((q.x - b[0]) * dx + (q.y - b[1]) * dy) / len)) : 0;
+  return Math.hypot(q.x - b[0] - t * dx, q.y - b[1] - t * dy);
+}
+
+// The shape under a point (mm): a line within reach first, else the smallest area, so a zone inside another can be
+// picked. {kind, n} or null.
+function shapeAt(lists, q, reach) {
+  let best = null, size = Infinity;
+  for (const kind of Object.keys(KINDS)) {
+    const area = KINDS[kind][3] === "rect";
+    (lists[kind] || []).forEach((item, n) => {
+      if (!item.box) return;
+      const b = item.box, d = distance(b, q, area), s = area ? (b[2] - b[0]) * (b[3] - b[1]) : d - reach;
+      if (d <= (area ? 0 : reach) && s < size) [best, size] = [{kind, n}, s];
+    });
+  }
+  return best;
+}
+
+// The handle of an item within reach, or null; never more than a third of the shape, so its middle still moves it.
+function handleAt(kind, item, q, reach) {
+  if (!canResize(kind, item)) return null;
+  const b = item.box, r = Math.min(reach, Math.max(Math.abs(b[2] - b[0]), Math.abs(b[3] - b[1])) / 3);
+  return handles(kind).find(([i, j]) => Math.hypot(q.x - b[i], q.y - b[j]) <= r) || null;
 }
 
 // The body of one group's full-list route: only the lists changed here, or null when none is.
@@ -216,7 +293,7 @@ const CUSTOM_CLEAN = 25;  // the app's own shortcut: never renamed, edited or de
 const S = {map: null, edits: null, editsWhy: "", vault: null, vaultWhy: "", rooms: null, roomsWhy: "",
            lists: null, changed: new Set(), carpetAdd: [], carpetRemove: new Set(), furn: null, furnRead: null, cruisePoints: [],
            shortcuts: null, shortcutsWhy: "", scTasks: {}, cruise: null, cruiseWhy: "", dnd: null, dndWhy: "",
-           mf: null, drag: null, splitLine: null, busy: false};
+           mf: null, drag: null, pick: null, splitLine: null, roomsMap: null, busy: false};
 
 function $(id) { return document.getElementById(id); }
 
@@ -239,6 +316,30 @@ async function after(res, done, tasks) {
   } else {
     await refresh(false);
   }
+}
+
+// A map edit: once the robot takes it, wait for its new map (about 2 s on a V50), so the next edit is not refused.
+// taken(): runs when the robot took it. True when the new map is here.
+async function sendEdit(send, done, taken) {
+  const before = (await get("api/map")).data, res = await send();
+  let landed = false;
+  if (ok(res)) {
+    if (taken) taken();
+    say("Sent. Waiting for the robot's new map...");
+    landed = await newMap(before ? before.version : null);
+  }
+  await after(res, done + (landed ? " The map shown is the robot's new one." :
+    " The robot has not uploaded its new map yet: press Reload in a minute."));
+  return landed;
+}
+
+async function newMap(version) {
+  for (let i = 0; i < 30; i++) {
+    const m = await get("api/map");
+    if (m.status === 200 && m.data && m.data.version && m.data.version !== version) return true;
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  return false;
 }
 
 function el(tag, cls, text) {
@@ -267,6 +368,7 @@ function select(id, label, options, value) {
     s.append(o);
   }
   if (value !== null && value !== undefined) s.value = String(value);
+  s.dataset.was = s.value;
   return s;
 }
 
@@ -318,6 +420,7 @@ function selectedName() {
 
 async function loadMap() {
   const res = await get("api/map");
+  S.pick = S.drag = null;  // they point into the lists replaced here
   S.map = res.status === 200 && res.data ? res.data : null;
   const fresh = S.map && S.map.map && S.map.lists ? S.map.lists : null;
   if (!fresh) {
@@ -411,7 +514,9 @@ function wallMoveBody(mapId, wall, position) {
 
 function render() {
   const m = S.map, img = $("map-img");
-  $("map-note").textContent = m && !m.map ? m.reason : "";
+  $("map-note").textContent = !m || m.map ? "" : m.reason + (m.reason.startsWith("no saved map list") ?
+    ". The robot sends it when the map changes or when it restarts. If the vendor app already had a map, restart the " +
+    "robot (off, then on again) and wait a minute or two." : "");
   if (m && m.map) {
     img.src = "api/map/image?map=" + m.map_id + "&v=" + Date.now();
     img.alt = "Image of the saved map " + m.name;
@@ -478,8 +583,51 @@ function shape(svg, g, kind, item, n, cls, title_, text) {
   if (tag) label(svg, g, (item[0] + item[2]) / 2, (item[1] + item[3]) / 2, tag);
 }
 
+// The names of the groups with changes not sent yet.
+function pendingGroups() {
+  const has = group => kindsOf(group).some(k => S.changed.has(k));
+  return [["zones", has("zones")], ["thresholds and ramps", has("thresholds")], ["curtains", has("curtains")],
+          ["low-lying areas", has("low_lying")], ["carpets", S.carpetAdd.length + S.carpetRemove.size > 0],
+          ["furniture", (S.furn || []).some(f => f.op)]].filter(g => g[1]).map(g => g[0]);
+}
+
+function renderPending() {
+  const names = pendingGroups();
+  $("pending").hidden = !names.length;
+  $("pending-text").textContent = "Not sent yet: " + names.join(", ") + ".";
+  $("pick-remove").disabled = $("shape-set").disabled = !S.pick;
+}
+
+const CANNOT_MOVE = " holds values this page does not know, so it cannot be moved. Remove it and draw it again.";
+
+function pickedItem() { return S.pick ? S.lists[S.pick.kind][S.pick.n] : null; }
+
+// The picked shape where the pointer holds it now.
+function draggedItem() {
+  const d = S.drag, item = pickedItem();
+  if (!d || !d.pick) return item;
+  const p = toMm(S.map, d.a), q = toMm(S.map, d.b);
+  return movedItem(S.pick.kind, item, d.handle, q.x - p.x, q.y - p.y);
+}
+
+function renderPick(svg, m, fs) {
+  if (!S.pick) return;
+  const kind = S.pick.kind, item = draggedItem();
+  shape(svg, m, kind, item.box, S.pick.n + 1, "picked-shape", null, null);
+  if (!canResize(kind, item)) return;
+  for (const [i, j] of handles(kind)) {
+    const p = toPx(m, item.box[i], item.box[j]), r = svgEl("rect", "handle");
+    r.setAttribute("x", p.x - fs * .35);
+    r.setAttribute("y", p.y - fs * .35);
+    r.setAttribute("width", fs * .7);
+    r.setAttribute("height", fs * .7);
+    svg.append(r);
+  }
+}
+
 function renderOverlay() {
   const svg = $("overlay"), m = S.map;
+  renderPending();
   svg.replaceChildren();
   if (!m || !m.map) {
     svg.setAttribute("viewBox", "0 0 1 1");
@@ -544,7 +692,8 @@ function renderOverlay() {
     svg.append(c);
     label(svg, m, pose.x, pose.y, text).setAttribute("dy", -fs * .8);
   }
-  if (S.drag && S.drag.furn === undefined) {
+  renderPick(svg, m, fs);
+  if (S.drag && S.drag.furn === undefined && $("draw-mode").value !== "move") {
     const a = S.drag.a, b = S.drag.b, mode = $("draw-mode").value;
     let node;
     if (mode === "split" || (KINDS[mode] && KINDS[mode][3] === "line")) {
@@ -582,6 +731,11 @@ function renderZones() {
         const li = el("li", null, KINDS[kind][0] + " " + (i + 1) + " (" + KINDS[kind][1] + (i + 1) + "): " +
           (z ? z[0] + ", " + z[1] + " to " + z[2] + ", " + z[3] + " mm" : "an item this page cannot draw (kept)") +
           (S.changed.has(kind) ? " (changed here, not sent)" : "") + " ");
+        if (itemCoords(kind, item)) {
+          li.append(button("Pick", "pick-zone", {kind, n: i}, "Pick " + KINDS[kind][0] + " " + (i + 1) + " to move it"), " ");
+        } else if (z) {
+          li.append("(cannot be moved here: remove it and draw it again) ");
+        }
         li.append(button("Remove", "remove-zone", {kind, n: i}, "Remove " + KINDS[kind][0] + " " + (i + 1)));
         list.append(li);
       });
@@ -783,7 +937,11 @@ function renderDnd() {
 }
 
 function renderRooms() {
-  const body = $("rooms-body"), info = S.rooms;
+  const body = $("rooms-body"), info = S.rooms, mapId = S.map && S.map.map ? S.map.map_id : null, typed = {};
+  if (mapId === S.roomsMap) {  // values changed and not saved survive (the same ids are other rooms on another map)
+    for (const n of body.querySelectorAll("input, select")) if (n.value !== n.dataset.was) typed[n.id] = n.value;
+  }
+  S.roomsMap = mapId;
   body.replaceChildren();
   const notes = [];
   if (!info) notes.push("Per-room settings are not available: " + S.roomsWhy);
@@ -802,6 +960,7 @@ function renderRooms() {
     input.id = "rn-" + r.id;
     input.type = "text";
     input.maxLength = 40;
+    input.value = input.dataset.was = name;
     input.setAttribute("aria-label", "New name for " + name);
     row.append(input, button("Rename", "rename-room", {room: r.id}, "Rename " + name));
     td.append(row);
@@ -850,16 +1009,14 @@ function renderRooms() {
     tr.append(td);
     body.append(tr);
   }
+  restoreValues(body, typed);
 }
 
 function renderMaps() {
-  const s = $("map-select"), maps = S.map && S.map.maps ? S.map.maps : [];
-  s.replaceChildren();
-  for (const m of maps) {
-    const o = el("option", null, m.name + (m.selected ? " (selected)" : ""));
-    o.value = String(m.map_id);
-    o.selected = m.selected;
-    s.append(o);
+  const maps = S.map && S.map.maps ? S.map.maps : [], now = maps.find(m => m.selected);
+  for (const id of ["map-select", "map-pick"]) {
+    fill(id, maps.map(m => [m.map_id, m.name + (m.selected ? " (selected)" : "")]));
+    if (now) $(id).value = String(now.map_id);
   }
   if (S.map && S.map.map) $("map-rotation").value = String(S.map.rotation);
 }
@@ -958,12 +1115,44 @@ function furnAt(p) {
   return -1;
 }
 
+// Pick the shape under an image point, or a handle of the shape already picked.
+function pickAt(p) {
+  const q = toMm(S.map, p), reach = 22 / $("overlay").getScreenCTM().a / S.map.scale * S.map.grid;  // 22 screen px
+  const handle = S.pick ? handleAt(S.pick.kind, pickedItem(), q, reach) : null;
+  if (!handle) S.pick = S.lists ? shapeAt(S.lists, q, reach) : null;
+  if (S.pick && !itemCoords(S.pick.kind, pickedItem())) {
+    say(KINDS[S.pick.kind][0] + " " + (S.pick.n + 1) + CANNOT_MOVE);
+    S.pick = null;
+    return;
+  }
+  if (S.pick) Object.assign(S.drag, {pick: true, handle});
+  showPick();
+}
+
+function showPick() {
+  const item = pickedItem();
+  if (!item) return;
+  ["shape-x0", "shape-y0", "shape-x1", "shape-y1"].forEach((id, i) => { $(id).value = Math.round(item.box[i]); });
+  say(KINDS[S.pick.kind][0] + " " + (S.pick.n + 1) + " picked. Drag it to move it" +
+    (canResize(S.pick.kind, item) ? ", or drag a square on it to resize it." : ". It is turned, so it cannot be resized."));
+}
+
+function changePicked(item) {
+  S.lists[S.pick.kind][S.pick.n] = item;
+  S.changed.add(S.pick.kind);
+  renderOverlay();
+  renderZones();
+  showPick();
+  say(KINDS[S.pick.kind][0] + " " + (S.pick.n + 1) + " changed here, not sent yet.");
+}
+
 function onDown(e) {
   const mode = $("draw-mode").value;
-  if (!mode || !S.map || !S.map.map) return;
+  if (!mode || !S.map || !S.map.map || S.busy) return;  // busy: the answer of a send replaces the lists
   const p = svgPoint(e);
   S.drag = {a: p, b: p};
-  if (mode === "furniture") {
+  if (mode === "move") pickAt(p);
+  if (mode === "furniture" || (mode === "move" && !S.pick)) {
     const i = furnAt(p);
     if (i >= 0) S.drag.furn = i;
   }
@@ -979,10 +1168,14 @@ function onMove(e) {
 
 function onUp(e) {
   if (!S.drag) return;
-  const {a, b, furn} = S.drag, mode = $("draw-mode").value;
+  const {a, b, furn, pick} = S.drag, mode = $("draw-mode").value;
+  const click = Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 3, item = pick && !click ? draggedItem() : null;
   S.drag = null;
-  const click = Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 3;
-  if (mode === "furniture") {
+  if (item) {
+    changePicked(item);
+    return;
+  }
+  if (mode === "furniture" || furn !== undefined) {
     if (furn !== undefined && !click) {
       const p = toMm(S.map, a), q = toMm(S.map, b);
       moveFurniture(furn, q.x - p.x, q.y - p.y);
@@ -998,7 +1191,7 @@ function onUp(e) {
     else renderOverlay();
     return;
   }
-  if (click) {
+  if (click || mode === "move") {
     renderOverlay();
     return;
   }
@@ -1045,8 +1238,12 @@ function onCancel() {
 }
 
 function onMode() {
-  S.drag = null;
-  say($("draw-mode").value ? "Drag on the map to draw." : "");
+  const mode = $("draw-mode").value;
+  S.drag = S.pick = null;
+  $("overlay").classList.toggle("drawing", !!mode);
+  $("overlay").classList.toggle("moving", mode === "move");
+  renderOverlay();
+  say(!mode ? "" : mode === "move" ? "Tap a shape on the map to pick it." : "Drag on the map to draw.");
 }
 
 function addShape(mode, item) {
@@ -1078,31 +1275,73 @@ async function doAddShape() {
     say("Click on the map to place it.");
     return;
   }
-  if (!mode || v.some(x => x === null || !Number.isInteger(x))) {
+  if (!mode || mode === "move" || v.some(x => x === null || !Number.isInteger(x))) {
     say("Pick a shape and type four whole numbers (millimetres).");
     return;
   }
   const item = mode === "split" || (KINDS[mode] && KINDS[mode][3] === "line") ? v :
-    [Math.min(v[0], v[2]), Math.min(v[1], v[3]), Math.max(v[0], v[2]), Math.max(v[1], v[3])];
+    sorted(v);
   addShape(mode, item);
 }
 
 async function doRemoveZone(b) {
   if (!S.lists || !S.lists[b.dataset.kind]) return;
-  S.lists[b.dataset.kind].splice(Number(b.dataset.n), 1);
-  S.changed.add(b.dataset.kind);
-  renderOverlay();
-  renderZones();
-  say("Removed here. Send the zone changes to apply it.");
+  removeShape(b.dataset.kind, Number(b.dataset.n));
 }
 
-async function doDiscardZones() {
+function removeShape(kind, n) {
+  S.lists[kind].splice(n, 1);
+  S.changed.add(kind);
+  S.pick = null;  // the numbers after it moved up
+  renderOverlay();
+  renderZones();
+  say("Removed here, not sent yet.");
+}
+
+async function doPickRemove() {
+  if (S.pick) removeShape(S.pick.kind, S.pick.n);
+}
+
+async function doPickZone(b) {
+  $("draw-mode").value = "move";
+  onMode();
+  S.pick = {kind: b.dataset.kind, n: Number(b.dataset.n)};
+  renderOverlay();
+  showPick();
+}
+
+async function doShapeSet() {
+  const v = ["shape-x0", "shape-y0", "shape-x1", "shape-y1"].map(int);
+  if (!S.pick || v.some(x => x === null || !Number.isInteger(x))) {
+    say("Pick a shape and type four whole numbers (millimetres).");
+    return;
+  }
+  const item = typedItem(S.pick.kind, pickedItem(), KINDS[S.pick.kind][3] === "line" ? v : sorted(v));
+  if (item) changePicked(item);
+  else say("This shape is turned: it can be moved, not resized.");
+}
+
+// Every group with changes, one after the other: the add-on takes the next edit once the robot's new map is in.
+async function doSendAll() {
+  const send = {"zones": doSendZones, "thresholds and ramps": doSendThresholds, "curtains": doSendCurtains,
+                "low-lying areas": doSendLowLying, "carpets": doSendCarpets, "furniture": doSendFurniture};
+  for (const name of pendingGroups()) {
+    if (await send[name]()) continue;
+    const left = pendingGroups();
+    if (left.length) say($("status").textContent + " Still not sent: " + left.join(", ") + ".");
+    return;
+  }
+  say("All changes sent. The map shown is the robot's new one.");
+}
+
+async function doDiscardAll() {
   S.changed.clear();
   S.carpetAdd = [];
   S.carpetRemove.clear();
   S.splitLine = null;
+  S.furn = null;
   await refresh(false);
-  say("Changes on this page discarded (furniture and cruise points apart).");
+  say("Changes discarded. Nothing was sent to the robot.");
 }
 
 // One group of lists: its body, or null after saying there is nothing to send.
@@ -1112,29 +1351,27 @@ function groupBodyOrSay(group) {
   return body;
 }
 
-async function sentGroup(res, group) {
-  if (res.status === 200) for (const kind of kindsOf(group)) S.changed.delete(kind);  // the other groups stay
-  await after(res, "Sent. The map shows it once the robot uploads it again (Reload).");
+async function sendGroup(group, send) {
+  const body = groupBodyOrSay(group);
+  return !!body && sendEdit(() => send(body), "Sent.", () => {
+    for (const kind of kindsOf(group)) S.changed.delete(kind);  // the other groups stay
+  });
 }
 
 async function doSendZones() {
-  const body = groupBodyOrSay("zones");
-  if (body) await sentGroup(await post("api/mapedit/zones", body), "zones");
+  return sendGroup("zones", body => post("api/mapedit/zones", body));
 }
 
 async function doSendThresholds() {
-  const body = groupBodyOrSay("thresholds");
-  if (body) await sentGroup(await post("api/mapedit/thresholds", body), "thresholds");
+  return sendGroup("thresholds", body => post("api/mapedit/thresholds", body));
 }
 
 async function doSendCurtains() {
-  const body = groupBodyOrSay("curtains");
-  if (body) await sentGroup(await post("api/mapedit/curtains", body), "curtains");
+  return sendGroup("curtains", body => post("api/mapedit/curtains", body));
 }
 
 async function doSendLowLying() {
-  const body = groupBodyOrSay("low_lying");
-  if (body) await sentGroup(await post("api/mapedit/low_lying", body), "low_lying");
+  return sendGroup("low_lying", body => post("api/mapedit/low_lying", body));
 }
 
 // ---- carpets
@@ -1157,14 +1394,12 @@ async function doSendCarpets() {
   const body = S.map && S.map.map ? carpetBody(S.map.map_id, S.carpetAdd, [...S.carpetRemove]) : null;
   if (!body) {
     say("No carpet changes to send.");
-    return;
+    return false;
   }
-  const res = await post("api/mapedit/carpets", body);
-  if (res.status === 200) {
+  return sendEdit(() => post("api/mapedit/carpets", body), "Carpets sent.", () => {
     S.carpetAdd = [];
     S.carpetRemove.clear();
-  }
-  await after(res, "Carpets sent. The map shows them once the robot uploads it again (Reload).");
+  });
 }
 
 async function doCarpetCleanset(b) {
@@ -1187,8 +1422,7 @@ async function doWallStep(step) {
 }
 
 async function doResetWalls() {
-  await after(await post("api/mapedit/floor_plan/reset", {map_id: S.map.map_id}),
-    "Walls reset sent. The map shows it once the robot uploads it again (Reload).");
+  await sendEdit(() => post("api/mapedit/floor_plan/reset", {map_id: S.map.map_id}), "Walls reset sent.");
 }
 
 async function doSendWall() {
@@ -1197,8 +1431,7 @@ async function doSendWall() {
     say("Pick a wall and a new position first.");
     return;
   }
-  await after(await post("api/mapedit/floor_plan/wall", wallMoveBody(S.map.map_id, w, to)),
-    "Wall move sent. The map shows it once the robot uploads it again (Reload).");
+  await sendEdit(() => post("api/mapedit/floor_plan/wall", wallMoveBody(S.map.map_id, w, to)), "Wall move sent.");
 }
 
 async function doFurnNudge(b) {
@@ -1235,11 +1468,9 @@ async function doSendFurniture() {
   const body = S.map && S.map.map && S.furn ? furnitureBody(S.map.map_id, S.furn, S.furnRead) : null;
   if (!body) {
     say("No furniture changes to send.");
-    return;
+    return false;
   }
-  const res = await post("api/mapedit/furniture", body);
-  if (res.status === 200) S.furn = null;
-  await after(res, "Furniture sent. The map shows it once the robot uploads it again (Reload).");
+  return sendEdit(() => post("api/mapedit/furniture", body), "Furniture sent.", () => { S.furn = null; });
 }
 
 // ---- floors of several rooms
@@ -1263,20 +1494,19 @@ async function doFloorsAll() {
 
 async function doRenameRoom(b) {
   const id = Number(b.dataset.room);
-  const res = await post("api/mapedit/room/rename", {map_id: S.map.map_id, room: id, name: $("rn-" + id).value});
-  await after(res, "Room renamed. The map shows it once the robot uploads it again (Reload).");
+  await sendEdit(() => post("api/mapedit/room/rename", {map_id: S.map.map_id, room: id, name: $("rn-" + id).value}),
+    "Room renamed.");
 }
 
 async function doRoomType(b) {
   const id = Number(b.dataset.room);
-  const res = await post("api/mapedit/room/type", {map_id: S.map.map_id, room: id, type: int("rt-" + id)});
-  await after(res, "Room type sent.");
+  await sendEdit(() => post("api/mapedit/room/type", {map_id: S.map.map_id, room: id, type: int("rt-" + id)}),
+    "Room type sent.");
 }
 
 async function doRoomHidden(b) {
-  const res = await post("api/mapedit/room/hidden", {map_id: S.map.map_id, room: Number(b.dataset.room),
-                                                     hidden: b.dataset.hidden === "true"});
-  await after(res, "Room visibility sent.");
+  await sendEdit(() => post("api/mapedit/room/hidden", {map_id: S.map.map_id, room: Number(b.dataset.room),
+                                                    hidden: b.dataset.hidden === "true"}), "Room visibility sent.");
 }
 
 async function doRoomOrder(b) {
@@ -1312,9 +1542,8 @@ async function doRoomFloor(b) {
   await after(res, "Floor sent.");
 }
 
-async function doSelectMap() {
-  const res = await post("api/mapedit/map/select", {map_id: int("map-select")});
-  await after(res, "Map selected.");
+async function doUseMap() {
+  await sendEdit(() => post("api/mapedit/map/select", {map_id: int("map-select")}), "Map selected.");
 }
 
 async function doRenameMap() {
@@ -1328,8 +1557,7 @@ async function doRotateMap() {
 }
 
 async function doUndo() {
-  const res = await post("api/mapedit/undo", {});
-  await after(res, "Undone. The map shows it once the robot uploads it again (Reload).");
+  await sendEdit(() => post("api/mapedit/undo", {}), "Undone.");
 }
 
 async function doBackup() {
@@ -1477,33 +1705,19 @@ function showMultiFloor() {
     (s.maps === null ? "." : ", " + s.maps + " saved map" + (s.maps === 1 ? "." : "s."));
 }
 
-function showSavedMaps() {
-  const pick = $("map-pick");
-  if (!pick) return;
-  pick.textContent = "";
-  for (const m of (S.map && S.map.maps) || []) {
-    const o = document.createElement("option");
-    o.value = String(m.map_id);
-    o.textContent = m.name + (m.selected ? " (selected)" : "");
-    pick.appendChild(o);
-  }
-}
-
 async function doSelectMap() {
-  if (!$("map-pick").options.length) showSavedMaps();
-  const id = parseInt($("map-pick").value, 10);
-  if (!Number.isInteger(id)) {
+  const id = int("map-pick");
+  if (id === null) {
     say("No saved map to select.");
     return;
   }
-  await after(await post("api/mapedit/select", {map_id: id}), "Map selected. Reload shows it.");
+  await sendEdit(() => post("api/mapedit/select", {map_id: id}), "Map selected.");
 }
 
 async function doMultiFloorRead() {
   const res = await get("api/mapedit/multi_floor");
   S.mf = ok(res) && res.data ? res.data : null;
   showMultiFloor();
-  showSavedMaps();
   say(S.mf ? "Multi-floor state read." : "Not read: " + why(res));
 }
 
@@ -1589,21 +1803,21 @@ async function doMapping() {
 // ---------------------------------------------------------------- wiring
 
 const CLICKS = {
-  "reload": refresh, "zones-send": doSendZones, "zones-discard": doDiscardZones, "shape-add": doAddShape,
+  "reload": refresh, "send-all": doSendAll, "pick-remove": doPickRemove, "shape-set": doShapeSet, "zones-send": doSendZones, "discard-all": doDiscardAll, "shape-add": doAddShape,
   "thresholds-send": doSendThresholds, "curtains-send": doSendCurtains, "low-send": doSendLowLying,
   "carpets-send": doSendCarpets, "furn-send": doSendFurniture, "furn-discard": doFurnDiscard,
   "wall-minus": () => doWallStep(-100), "wall-plus": () => doWallStep(100), "wall-send": doSendWall, "wall-reset": doResetWalls,
   "floors-send": doFloorsAll, "sc-reload": doTasksReload, "sc-create": doShortcutCreate, "sc-delete": doShortcutDelete,
   "cruise-reload": doTasksReload, "cruise-create": doCruiseCreate, "cruise-clear": doCruiseClear,
-  "dnd-reload": doTasksReload, "dnd-add": doDndAdd, "mf-read": doMultiFloorRead, "map-select": doSelectMap, "mf-on": doMultiFloorOn,
+  "dnd-reload": doTasksReload, "dnd-add": doDndAdd, "mf-read": doMultiFloorRead, "map-pick-btn": doSelectMap, "mf-on": doMultiFloorOn,
   "mf-off": doMultiFloorOff,
-  "undo": doUndo, "backup": doBackup, "map-select-btn": doSelectMap, "map-rename-btn": doRenameMap,
+  "undo": doUndo, "backup": doBackup, "map-select-btn": doUseMap, "map-rename-btn": doRenameMap,
   "map-rotate-btn": doRotateMap, "x-merge": doMerge, "x-split": doSplit, "x-delete": doDelete, "x-temp": doTemp,
   "x-restore": doRestore, "x-mapping": doMapping,
 };
 const ROW_ACTIONS = {
   "rename-room": doRenameRoom, "room-type": doRoomType, "room-hidden": doRoomHidden, "room-order": doRoomOrder,
-  "room-settings": doRoomSettings, "room-floor": doRoomFloor, "remove-zone": doRemoveZone,
+  "room-settings": doRoomSettings, "room-floor": doRoomFloor, "remove-zone": doRemoveZone, "pick-zone": doPickZone,
   "carpet-remove": doCarpetRemove, "carpet-drop": doCarpetDrop, "carpet-cleanset": doCarpetCleanset,
   "furn-nudge": doFurnNudge, "furn-rotate": doFurnRotate, "furn-remove": doFurnRemove,
   "sc-tasks": doShortcutTasks, "sc-run": doShortcutRun, "sc-rename": doShortcutRename, "sc-pin": doShortcutPin, "sc-edit": doShortcutEdit,
