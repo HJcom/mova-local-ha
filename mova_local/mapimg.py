@@ -113,7 +113,7 @@ def _borders_in_bit7(frame):
         x = i % w
         if any(px[j] == 0 for j in (i - w, i + w) if 0 <= j < w * h) or (x and px[i - 1] == 0) \
                 or (x < w - 1 and px[i + 1] == 0):
-            touch[0 if p & 0x80 else 1] += 1
+            touch[0 if p & 0x80 and not p & 0x60 else 1] += 1  # both: a C border under carpet
     return touch[0] > touch[1]
 
 

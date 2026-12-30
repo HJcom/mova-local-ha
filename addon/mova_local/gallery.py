@@ -135,7 +135,8 @@ def history_list(events):
     out = []
     for ev in events:
         args = ev.get("arguments") if isinstance(ev, dict) else None
-        args = {a.get("piid"): a.get("value") for a in args if isinstance(a, dict)} if isinstance(args, list) else {}
+        args = {a["piid"]: a.get("value") for a in args
+                if isinstance(a, dict) and type(a.get("piid")) is int} if isinstance(args, list) else {}
         name = args.get(HISTORY_FILE)
         if isinstance(name, str) and len(name) > 1:
             obj, _, key = name.partition(",")

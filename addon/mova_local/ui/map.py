@@ -52,6 +52,7 @@ Wiring (slice W, __main__.py), one line in the provider list (edit = the mapedit
     providers = [..., ui.map.MapPage(forward.saved_map_file, lambda: forward.live, lambda: edit.destructive_enabled,
                                     forward, gallery)]
 """
+import asyncio
 import logging
 import math
 import re
@@ -252,19 +253,19 @@ class MapPage:
         history = self._gallery.history() if self._gallery is not None else []
         track = q.get("track", "")
         if track:
-            return self._track(int(track) if re.fullmatch(r"[0-9]{1,12}", track) else None, history)
+            return await self._track(int(track) if re.fullmatch(r"[0-9]{1,12}", track) else None, history)
         since = q.get("since", "")
         view = f.path_view(int(since) if re.fullmatch(r"[0-9]{1,9}", since) else 0, q.get("id"))
         return 200, {**view, "tracks": [start for start, _item, stored in history if stored]}, {}
 
-    def _track(self, start, history):
+    async def _track(self, start, history):
         """A past clean from its history map: the path_view shape plus the record's basics, else 404 with the reason.
         map_id: the saved map the robot was using when that clean ended, by the id it had then (mapdata.saved_map_id),
         None when the history map does not say or its two signs disagree; saved_maps: the ids of the saved maps now.
         Ids change when the robot updates a map, so one that is not in saved_maps says nothing (ENTITIES §6.7)."""
         item = next((item for s, item, _stored in history if s == start), None)
         frame, reason = self._gallery._history_frame(item) if item else (None, "no such clean")
-        found = history_track(frame) if frame is not None else None
+        found = await asyncio.to_thread(history_track, frame) if frame is not None else None  # seconds on a huge clean
         if found is None:
             return 404, {"available": False, "reason": reason or "no path in its history map"}, {}
         points, k, obstacles = found

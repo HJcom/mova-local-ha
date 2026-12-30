@@ -1937,6 +1937,7 @@ class MovaGlassCard extends HTMLElement {
     if (r.missing) { this._lpRest = false; return; } // not set up: live_path alone, from when the card opened
     const b = r.body, P = this._lp;
     if (!r.ok || !Array.isArray(b.points)) { this._pullFail = (this._pullFail || 0) + 1; return; }
+    if (P && b.id !== P.id && this.attr("map", "live_path")) { this._pullFail = 0; P.need = false; return; } // the route serves the first robot only: this card shows another one
     this._pullFail = 0; this._lpRest = true; this._tracks = Array.isArray(b.tracks) ? b.tracks.map(Number).filter(Number.isFinite) : [];
     const Q = { id: b.id, n: +b.from, pts: [], k: +b.k || 1, obs: Array.isArray(b.obstacles) ? b.obstacles : [] };
     this._addPts(Q, b.points, true); Q.n = +b.n;

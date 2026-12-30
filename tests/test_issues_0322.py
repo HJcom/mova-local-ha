@@ -1,5 +1,6 @@
 """One check per issue fixed in 0.3.22 that has no test file of its own."""
 import asyncio
+import dataclasses
 import json
 import logging
 
@@ -188,3 +189,16 @@ def test_80_a_wrong_api_pair_is_named(tls_files, api_tls_files, tmp_path):
         cfg = wcfg(tls_files, integration_api=True, api_tls_cert_file=api_tls_files[0], api_tls_key_file=key)
         with pytest.raises(ConfigError, match="api_tls_cert_file, api_tls_key_file: cannot be loaded"):
             run(entry.start(cfg, tmp_path, "127.0.0.1"))
+
+
+def test_60_a_c_map_with_carpet_everywhere_stays_c():
+    rows = [".....", ".AAA.", ".AaA.", ".AAA.", "....."]
+    f = make_frame("C", rows=rows, width=5, height=5)
+    carpeted = dataclasses.replace(f, pixels=bytes(p | 0x80 if p & 0x1F else p for p in f.pixels))
+    assert mapimg.build(carpeted).layout == "C"
+
+
+def test_60_an_event_with_a_bad_piid_does_not_break_the_history():
+    good = {"piid": gallery.HISTORY_FILE, "value": "ab/cd"}
+    out = gallery.history_list([{"t": 1, "arguments": [{"piid": [1], "value": 2}, good]}])
+    assert out == [(1, "ab/cd", None, {gallery.HISTORY_FILE: "ab/cd"})]

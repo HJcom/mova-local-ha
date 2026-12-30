@@ -303,7 +303,8 @@ class Forward:
         """A cleaning record (event 4.1) that says completed: the next task may be this job's mop pass (_watch_task)."""
         if (siid, eiid) != (4, 1) or not isinstance(arguments, list):
             return
-        completed = {a.get("piid"): a.get("value") for a in arguments if isinstance(a, dict)}.get(13)
+        completed = {a["piid"]: a.get("value") for a in arguments
+                     if isinstance(a, dict) and type(a.get("piid")) is int}.get(13)
         if completed == 1 or completed is True:
             self._completed = time.time()
 
