@@ -12,7 +12,7 @@ New entities:
 
 - `select.<name>_selected_map`: the map the robot uses, when more than one is saved ([#81](https://github.com/JustAnotherPU/mova-local-ha/issues/81)). It refuses to switch during a clean.
 - `sensor.<name>_scale_inhibitor_time_left`: hours left on the antiscalant, on robots that report it ([#81](https://github.com/JustAnotherPU/mova-local-ha/issues/81)).
-- `sensor.<name>_obstacles`: how many obstacles the map holds, with the list as an attribute ([#21](https://github.com/JustAnotherPU/mova-local-ha/issues/21)).
+- `sensor.<name>_obstacles`: how many obstacles the live map holds, with the list as an attribute. It appears after the first live map from the robot ([#21](https://github.com/JustAnotherPU/mova-local-ha/issues/21)).
 
 The dashboard card (0.1.32) has the mop washing settings on its Care tab: on or off, how often, and after what area or time ([#81](https://github.com/JustAnotherPU/mova-local-ha/issues/81)). Rooms you deleted or hid no longer trigger "Plan out of date" ([#69](https://github.com/JustAnotherPU/mova-local-ha/issues/69)).
 
@@ -36,9 +36,11 @@ Merged earlier and released now, with thanks to the authors:
 - The setup check names the Dreame DNS fallbacks to block ([PR #34](https://github.com/JustAnotherPU/mova-local-ha/pull/34)), and the built-in DNS answers the name newer Tasshack versions use ([PR #59](https://github.com/JustAnotherPU/mova-local-ha/pull/59)).
 - The Docker image starts video faster because its bytecode is compiled in advance ([PR #58](https://github.com/JustAnotherPU/mova-local-ha/pull/58)).
 
-The setup page's room and state answers name the robot, which helps with several robots ([#55](https://github.com/JustAnotherPU/mova-local-ha/issues/55)). When a robot closes the connection right after TLS, the log says it may have refused the certificate ([#68](https://github.com/JustAnotherPU/mova-local-ha/issues/68), [#40](https://github.com/JustAnotherPU/mova-local-ha/issues/40)). With debug logging on, near-live clips log how the robot answered each step ([#47](https://github.com/JustAnotherPU/mova-local-ha/issues/47), [#70](https://github.com/JustAnotherPU/mova-local-ha/issues/70)).
+The setup page's room and state answers name the robot, which helps with several robots; the map page still edits the first robot only ([#55](https://github.com/JustAnotherPU/mova-local-ha/issues/55)). When a robot closes the connection right after TLS, the log says it may have refused the certificate ([#68](https://github.com/JustAnotherPU/mova-local-ha/issues/68), [#40](https://github.com/JustAnotherPU/mova-local-ha/issues/40)). With debug logging on, near-live clips log how the robot answered each step ([#47](https://github.com/JustAnotherPU/mova-local-ha/issues/47), [#70](https://github.com/JustAnotherPU/mova-local-ha/issues/70)).
 
 ## 0.3.21
+
+This version was not published on its own; 0.3.22 includes it.
 
 When live video does not start, the error names Do Not Disturb only while one of the robot's Do Not Disturb periods covers the current time. Otherwise it says the robot's video service did not answer in time. Outside Do Not Disturb, a V50 can stay silent for more than 27 seconds after the camera starts, and the old message blamed Do Not Disturb for that too.
 

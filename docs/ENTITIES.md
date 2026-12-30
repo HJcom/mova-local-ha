@@ -222,6 +222,8 @@ State topic `<base>/sensor/<suffix>/state`. "enum" = E4 + E5.
 | `total_cleaning_time` | Total Cleaning Time | 12.2 | int | min / duration / total_increasing | |
 | `first_cleaning_date` | First Cleaning Date | 12.1 | ISO 8601 UTC from the epoch value; `value` = the epoch | – / timestamp | |
 | `cleaning_history` | Cleaning History | event store, 4.1 | start time of the newest record, ISO 8601 UTC; attributes below | – / timestamp | at least one record |
+| `scale_inhibitor_time_left` | Antiscalant Time Left | station counter (`station.py`) | int | h / duration | the robot counts it |
+| `obstacles` | Obstacles | live map `ai_obstacle` (`gallery.py`) | how many; attribute `obstacles` = the list of `GET /api/gallery`. The last list is kept across restarts | | the robot has sent a list once |
 
 `state` derivation, first match wins [Tasshack: device.py `state`]:
 1. `has_error` → `error`.
@@ -246,6 +248,7 @@ State = the current key; `options` fixed; attribute `value` = the raw integer. C
 | `suction_level` | Suction Level | `quiet`, `standard`, `strong`, `turbo` (0..3) | 4.4 | 4.4 | not `genius`, not `custom`, mode ≠ `mopping` |
 | `mop_pad_humidity` | Mop Pad Humidity | `slightly_dry`, `moist`, `wet` | 28.1: below 6 → slightly_dry, above 26 → wet, else moist [Tasshack: `_wetness_level_changed`]. A robot without 28.1 keeps the level in byte 2 of 4.23 (1..3) [Tasshack: `_cleaning_mode_changed`]. Byte 2 is used only once a read of 28.1 came back with an error code or without 28.1 in the answer: until then 28.1 may still come (it is read after the core poll, and the V50 has it). A cached 28.1 wins when both are there [inferred] | 28.1 = 5, 16 or 27; without 28.1, byte 2 of 4.23 = 1, 2 or 3 [Tasshack: `_update_water_level`] with the other bytes kept, from a read of 4.23 right before the write. Refused when that read fails or leaves no level in byte 2 | not `genius`, not `custom`, not `task_open`, mode ≠ `sweeping` |
 | `cleaning_route` | Route | `quick`, `standard`, `intensive`, `deep` on the V50 Ultra (`mova.vacuum.r2582a`, the vendor app offers all four in every mode, #29) and on the Dreame L50 Pro Ultra (`dreame.vacuum.r9445a`: `intensive` and `deep` only in `mopping` and `mopping_after_sweeping`, a write in another mode is refused); `quick`, `standard` on other models; values 4, 1, 2, 3 (`tables.CleaningRoute`) | `CleanRoute` in 4.50; on other models 2 and 3 read `standard` when the mode vacuums [Tasshack] | 4.50 `{"k":"CleanRoute","v":n}` | not `genius`, not `custom`, not `task_open`, value above 0 |
+| `selected_map` | Selected Map | the saved maps' names | `/9` `curr_id` | 6/2, as `vacuum.send_command` `selected_map` (`mapedit.py`) | more than one saved map; a command is refused while `task_open` |
 | `mop_temperature` | Mop Temperature | `normal`, `warm` (0, 1) [Tasshack; the option list was empty in the dump] | 28.46 | 28.46 | not `genius`, not `custom`, mode ≠ `sweeping` |
 
 - In the dump five of the six were `unavailable` because CleanGenius was on [observed]. The page relies on that: it then shows the vacuum attribute read-only with "managed by CleanGenius".

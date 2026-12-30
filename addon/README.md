@@ -80,7 +80,7 @@ Version 0.3.0 added the other map edits (thresholds, curtains, low-lying areas, 
 
 The add-on does not start on boot. Once it runs, the robot talks to it instead of the vendor cloud, so start it yourself when you are ready.
 
-The add-on uses the host's network. These ports must be free on the host: 19974 and 19980 (TCP), 8099 (TCP, the page, loopback and the Supervisor network only), 13267 (TCP) with `integration_api` on, 8883 (TCP), 20002 (UDP) and 18080 (TCP, loopback) with `hub` on, 80 (TCP, or `hub_gateway_port`) with `hub_gateway` on or reset, and 53 (UDP) with `dns` on. If another add-on uses 8883, move its host port and set `hub_passthrough` to `host:port` so its clients still reach it.
+The add-on uses the host's network. These ports must be free on the host: 19974 and 19980 (TCP), 8099 (TCP, camera streams and local requests, loopback and the Supervisor network only), 13267 (TCP) with `integration_api` on, 8883 (TCP), 20002 (UDP) and 18080 (TCP, loopback) with `hub` on, 80 (TCP, or `hub_gateway_port`) with `hub_gateway` on or reset, and 53 (UDP) with `dns` on. If another add-on uses 8883, move its host port and set `hub_passthrough` to `host:port` so its clients still reach it. The page in Home Assistant uses a free port that the Supervisor picks; if 8099 is taken, change `web_port`.
 
 ## Voice packs (optional)
 

@@ -21,6 +21,7 @@ from mova_local import entities as ent
 from mova_local.config import ConfigError
 from mova_local.guard import DEBUG, INTERNAL, Denied
 from mova_local.robot import Robot
+from mova_local.store import Store
 
 
 @pytest.mark.parametrize("model", ["mova.vacuum.r9504a", "mova.vacuum.r2427a", "dreame.vacuum.r2473"])
@@ -43,15 +44,18 @@ def test_69_only_hidden_rooms_are_marked():
     assert len(ids) > 1 and all("hidden" not in built[str(i)] for i in ids[1:])
 
 
-def test_21_obstacles_are_a_sensor():
-    g = gallery.Gallery(None, lambda: None)
+def test_21_obstacles_are_a_sensor(tmp_path):
+    g = gallery.Gallery(Store(tmp_path), lambda: None)
     ctx = GalleryCtx(None, tail={"ai_obstacle": [obstacle()]})
     assert [(c, s) for c, s, _ in g.configs(ctx)] == [("sensor", "obstacles")]
     state, attributes, available = g.states(ctx)["obstacles"]
     assert state == "1" and available and attributes["obstacles"][0]["x"] == 120.5
     assert "42.jpg" not in json.dumps(attributes)  # no file name leaves the add-on
-    empty = GalleryCtx(None)
-    assert not list(g.configs(empty)) and g.states(empty) == {}
+    empty = GalleryCtx(None)  # after a restart, docked: no live map yet
+    again = gallery.Gallery(Store(tmp_path), lambda: None)
+    assert list(again.configs(empty)) and again.states(empty) == g.states(ctx)
+    never = gallery.Gallery(Store(tmp_path / "other"), lambda: None)
+    assert not list(never.configs(empty)) and never.states(empty) == {}
 
 
 def test_55_rooms_say_which_robot():
@@ -202,3 +206,14 @@ def test_60_an_event_with_a_bad_piid_does_not_break_the_history():
     good = {"piid": gallery.HISTORY_FILE, "value": "ab/cd"}
     out = gallery.history_list([{"t": 1, "arguments": [{"piid": [1], "value": 2}, good]}])
     assert out == [(1, "ab/cd", None, {gallery.HISTORY_FILE: "ab/cd"})]
+
+
+def test_21_a_full_disk_does_not_stop_the_sensor(tmp_path, monkeypatch, caplog):
+    store = Store(tmp_path)
+
+    def full(name, data):
+        raise OSError("disk full")
+    monkeypatch.setattr(store, "write_atomic", full)
+    g = gallery.Gallery(store, lambda: None)
+    assert g.states(GalleryCtx(None, tail={"ai_obstacle": [obstacle()]}))["obstacles"][0] == "1"
+    assert "obstacles not saved" in caplog.text

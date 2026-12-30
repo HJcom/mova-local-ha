@@ -157,7 +157,7 @@ The project is developed and tested on a MOVA V50 Ultra (`mova.vacuum.r2582a`, f
 | MOVA P10 Pro Ultra V1 | `mova.vacuum.r2491a` | [#3](https://github.com/JustAnotherPU/mova-local-ha/issues/3) |
 | MOVA Z60 Ultra Roller Complete | `mova.vacuum.r9540a` | [#12](https://github.com/JustAnotherPU/mova-local-ha/issues/12) |
 | MOVA V50 Ultra Complete (two on one add-on) | `mova.vacuum.r2582c` | [#4](https://github.com/JustAnotherPU/mova-local-ha/pull/4) |
-| MOVA E40 Ultra | `mova.vacuum.r9504a` | [#54](https://github.com/JustAnotherPU/mova-local-ha/issues/54) |
+| MOVA E40 Ultra | `mova.vacuum.r9504a` | [#55](https://github.com/JustAnotherPU/mova-local-ha/issues/55) (firmware 4.3.9_1803) |
 | Dreame X50 Ultra (US) | `dreame.vacuum.r2489k` | [#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2) |
 | Dreame X50 Ultra (EU) | `dreame.vacuum.r9538a` | [#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2) |
 | Dreame X50 Master (EU) | `dreame.vacuum.r9434j` | [PR #44](https://github.com/JustAnotherPU/mova-local-ha/pull/44) (firmware 4.3.9_3872, real-time video with `hub_gateway: on`) |

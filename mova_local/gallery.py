@@ -20,6 +20,7 @@ Object names (6.9, `rismobj`, 4.1 piid 9) are robot data: they reach the disk on
 exact lookup, and never appear in the index or a log line (they carry the DID, R6).
 """
 import json
+import logging
 import urllib.parse
 
 from . import frames, mapdata, mapimg
@@ -54,6 +55,10 @@ def _int_arg(req, name):
 
 
 # ---------- pure helpers ----------
+
+log = logging.getLogger(__name__)
+OBSTACLES_FILE = "obstacles.json"  # the last list, for the sensor after a restart
+
 
 def obstacle_list(model):
     """Index entries of the live map's obstacles (mapdata Model), or None when the model has none. No file names."""
@@ -166,6 +171,7 @@ class Gallery:
     def __init__(self, store, saved_map_file, request_photos=True):
         self.store, self.saved_map_file, self.request_photos = store, saved_map_file, request_photos
         self._photos = None
+        self._obstacles = self._read_obstacles()
         self.routes = {
             ("GET", "/api/gallery"): (self._index, "ha"),
             ("GET", "/api/gallery/obstacle"): (self._obstacle, "ha"),
@@ -184,15 +190,34 @@ class Gallery:
 
     def configs(self, ctx):
         # shortcut: no camera entities (states() may not read files); add them if HA cards need them
-        if obstacle_list(ctx.map) is not None:
+        if self._current_obstacles(ctx) is not None:
             yield "sensor", "obstacles", {"name": "Obstacles", "icon": "mdi:map-marker-alert"}
+
+    def _read_obstacles(self):
+        try:
+            obs = json.loads((self.store.root / OBSTACLES_FILE).read_bytes())
+        except (OSError, ValueError):
+            return None
+        return obs if isinstance(obs, list) else None
+
+    def _current_obstacles(self, ctx):
+        """The live map's list, else the last one: a docked robot sends no live map, so without the file the sensor
+        would be removed from Home Assistant at each restart of the add-on."""
+        obs = obstacle_list(ctx.map)
+        if obs is not None and obs != self._obstacles:
+            self._obstacles = obs
+            try:
+                self.store.write_atomic(OBSTACLES_FILE, json.dumps(obs).encode())
+            except OSError as e:
+                log.warning("obstacles not saved: %s", type(e).__name__)
+        return self._obstacles
 
     # shortcut: every picture is rendered again on each GET (no PNG cache); add one keyed by file stat if slow
 
     def states(self, ctx):
         """The live map's obstacles, as in GET /api/gallery (#21). A sensor of its own: the camera's attributes are
         near Home Assistant's 16 kB recorder limit already."""
-        obs = obstacle_list(ctx.map)
+        obs = self._current_obstacles(ctx)
         return {} if obs is None else {"obstacles": (str(len(obs)), {"obstacles": obs}, True)}
 
     # ---- stored files ----
