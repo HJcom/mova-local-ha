@@ -16,6 +16,8 @@ Thanks to @gdamms ([PR #78](https://github.com/JustAnotherPU/mova-local-ha/pull/
 - The setup page's restart button works in plain Docker.
 - `sensor.<name>_washing_what` tells a base cleaning from a mop wash.
 
+The docs name the address of Dreame's sound-package list for the EU. Thanks to @Molier ([PR #35](https://github.com/JustAnotherPU/mova-local-ha/pull/35)).
+
 Two log and setup messages say more. A slow or failed video start says how long before it the camera was last closed ([#77](https://github.com/JustAnotherPU/mova-local-ha/issues/77)). When a robot leaves right after TLS, the setup page says that its firmware may check the host name in the certificate ([#68](https://github.com/JustAnotherPU/mova-local-ha/issues/68)).
 
 ## 0.3.22
