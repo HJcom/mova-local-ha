@@ -284,7 +284,7 @@ async def serve(host, port, state, command=None, camera=None, extras=None, say=N
     camera answers /api/live/<name>; extras answers /api/extras/<name>, and say /api/say and /api/assistant, with the
     gated JSON object; saved_map_file returns the stored upload /9 for /debug/mapprobe. ctx: the provider Context,
     whose providers' routes are served (provider.py); device_ip: the peer of class `robot`. robots: {device name: None
-    for the first robot, (provider Context, extras.Extras) for an extra one}, which ?robot= on an /api/ path picks."""
+    for the first robot, (provider Context, Extras) for an extra one}, which ?robot= on an /api/ path picks."""
     first, first_ctx, first_extras = _provider_routes(ctx), ctx, extras
     tables = _robot_tables(robots or {})
 

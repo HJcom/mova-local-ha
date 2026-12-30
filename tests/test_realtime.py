@@ -3,6 +3,7 @@ import asyncio
 import contextlib
 import json
 import time
+from types import SimpleNamespace
 from datetime import datetime
 
 import pytest
@@ -256,6 +257,26 @@ def test_clips_and_real_time_exclude_each_other(tls_files, tmp_path, monkeypatch
             bot.cancel()
             assert [v["operation"] for v in monitors(seen)] == ["start", "end"]  # only the first viewer's pair
     run(go())
+
+
+def test_a_failed_start_says_how_long_the_camera_was_closed(tls_files, tmp_path, monkeypatch, caplog):
+    """#77: the log tells whether slow starts follow a quick restart of the camera."""
+    monkeypatch.setattr(camera, "RT_ATTEMPTS", 2)
+
+    async def go():
+        async with app_ctx(tls_files, tmp_path, camera_pin=PIN, rt_url="http://127.0.0.1:9/live.flv") as (app, c, _, _):
+            bot, cam = asyncio.create_task(robot_side(app, c, [])), app.camera
+
+            async def no_video(read_timeout=None):
+                return 502, None, SimpleNamespace(close=lambda: None)
+            monkeypatch.setattr(cam, "_upstream", no_video)
+            for text in ("no video after 2 pulls", "camera last closed 0."):
+                assert (await cam._rt_response())[0] == 502
+                assert text in caplog.text
+            assert caplog.text.count("(first start)") == 1
+            bot.cancel()
+    with caplog.at_level("INFO"):
+        run(go())
 
 
 def test_stop_ends_an_open_monitor(tls_files, tmp_path):
