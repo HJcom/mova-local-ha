@@ -23,7 +23,7 @@ Optional parts of the Drive tab:
 
 Under Shortcuts, the line "Schedule: N set" opens the robot's cleaning schedules. Each has a switch to turn it on or off, and a delete button (tap it twice). Whole-house, room and shortcut schedules can be made and changed here: time, days (none: once), and suction, cleaning, water, passes and route. Room schedules use one set of settings for every ticked room. When a schedule's rooms already have different settings, only the settings you change here apply to all of them. Zone and CleanGenius schedules are listed, switched and deleted only.
 
-The card writes through three `rest_command`s. Add them with the package [docs/ha/mova_schedules.yaml](../docs/ha/mova_schedules.yaml). Without it, a change says "Not set up in Home Assistant". The list comes from `sensor.<prefix>_schedules` and updates a few seconds after a change, once the add-on has read the robot's list back. The add-on keeps a copy of the list from before each change and refuses to report success if another schedule went missing.
+The card writes through three `rest_command`s. Add them with the package [docs/ha/mova_schedules.yaml](../docs/ha/mova_schedules.yaml). Without it, a change says "Not set up in Home Assistant". With several robots, a change goes to the robot whose list the card shows. The list comes from `sensor.<prefix>_schedules` and updates a few seconds after a change, once the add-on has read the robot's list back. The add-on keeps a copy of the list from before each change and refuses to report success if another schedule went missing.
 
 ## Floor plan
 

@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from conftest import http_request
@@ -12,6 +13,7 @@ from test_mapedit import Ctx, edit_value, frame, frames
 
 from mova_local import __main__ as entry
 from mova_local import web
+from mova_local.discovery import Discovery
 
 A, B, B_ID = "MOVA A", "MOVA B", "987654321"
 UI = Path(web.__file__).parent / "ui"
@@ -97,11 +99,17 @@ def test_a_name_that_fits_no_robot_or_path_reaches_nobody(two):
             assert (await hit("POST", "/api/mapedit/room/rename" + query, body))[0] == status
         for method, path in (("POST", "/api/command"), ("POST", "/api/say"), ("POST", "/api/extras/mop_again"),
                              ("GET", "/api/state"), ("GET", "/api/live/index.m3u8"), ("POST", "/api/setup/restart"),
-                             ("GET", "/api/setup/status")):
+                             ("GET", "/api/setup/status"), ("GET", "/debug/mapprobe")):
             status, answer = await hit(method, path + "?robot=MOVA%20B", {} if method == "POST" else None)
             assert (status, answer) == (404, {"ok": False, "error": "not available for this robot"}), path
         assert not (app.fake.sent or b.fake.sent or raw[A] or raw[B])
     two(t)
+
+
+def test_schedule_sensor_names_its_robot():
+    # the glass card sends it back as ?robot=, so its writes reach the robot whose list it shows
+    d = SimpleNamespace(robot=SimpleNamespace(cache={}), cfg=SimpleNamespace(device_name=B))
+    assert Discovery.sensors(d)["schedules"][1] == {"schedules": None, "robot": B}
 
 
 def test_every_path_of_the_page_exists_for_an_extra_robot(two):

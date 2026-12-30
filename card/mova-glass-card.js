@@ -2320,7 +2320,7 @@ class MovaGlassCard extends HTMLElement {
       html = list.map((d) => {
         const [title, sub] = schedLine(d, (id) => this.roomName(id), (id) => this._skShort(id)), id = d.id, has = typeof id === "number";
         const sw = has && d.enable !== 3 ? `<button class="sw${busy === "on:" + id ? " sending" : ""}" role="switch" aria-checked="${!!d.enabled}" data-act="skon" data-id="${id}" data-on="${!d.enabled}" aria-label="Schedule ${esc(title)}"${dis}></button>` : "";
-        const ed = schedFromEntry(d) ? `<button class="skb" data-act="skedit" data-id="${id}" aria-label="Change schedule ${esc(title)}"${dis}>${svg("edit")}</button>` : "";
+        const ed = has && schedFromEntry(d) ? `<button class="skb" data-act="skedit" data-id="${id}" aria-label="Change schedule ${esc(title)}"${dis}>${svg("edit")}</button>` : "";
         const arm = this._skArm === id;
         const del = has ? `<button class="skb${arm ? " arm" : ""}${busy === "del:" + id ? " sending" : ""}" data-act="skdel" data-id="${id}" aria-label="${arm ? "Tap again to delete" : "Delete"} schedule ${esc(title)}"${dis}>${svg("trash")}</button>` : "";
         return `<div class="lg panel skrow${d.enabled ? "" : " off"}"><div class="sct t"><b>${esc(title)}</b><small>${esc(sub)}</small></div>${sw}${ed}${del}</div>`;
@@ -2408,7 +2408,7 @@ class MovaGlassCard extends HTMLElement {
   async _skSend(name, body, busy, done, closes) {
     if (this._skBusy || !this._hass) return;
     this._skBusy = busy; this._skMsg = "Sending to the robot…"; this._skRender();
-    const r = await this._rest(name, { body });
+    const robot = this.attr("schedules", "robot"), r = await this._rest(name, robot ? { body, robot } : { body }); // the robot whose list is shown
     this._skBusy = null;
     if (r.ok) { this._skMsg = done; if (closes) this._skf = null; }
     else this._skMsg = this._skWhy(r);

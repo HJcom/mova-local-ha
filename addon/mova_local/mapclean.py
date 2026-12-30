@@ -25,6 +25,7 @@ CLOSE_MM = 90
 SMOOTH_MM = 150
 SPLIT_MM = 350
 EXPOSE_FRAC = 0.40
+MAX_WORK = 20_000_000  # regions x cells; a 30 x 30 m house with 30 regions is 11 million, about 3 s on a Mac mini
 SPECK_MM2 = 90000.0      # 0.09 m^2
 MINHOLE_MM2 = 90000.0
 
@@ -131,13 +132,14 @@ def _largest(mask, w, h):
     return bytearray(1 if labels[i] == keep else 0 for i in range(w * h))
 
 
-def _areas(core, wall, w, h):
+def _areas(core, wall, w, h, stop=None):
     """The areas to keep, one mask each: the largest, and every other one with walls around it (a room behind a
     closed door). A loose piece of a reflection has little wall at its edge, so it still goes."""
     labels, sizes = _components(core, w, h)
     largest = max(sizes, key=sizes.get, default=None)
     out = []
     for lb in sizes:
+        _check(stop)
         area = bytearray(1 if v == lb else 0 for v in labels)
         ring = _dilate(area, w, h, _disk(1))
         edge = [wall[i] for i in range(w * h) if ring[i] and not area[i]]
@@ -379,6 +381,8 @@ def clean_masks(room, image, w, h, grid_mm, stop=None):
     dt = _edt(f, w, h)
     _check(stop)
     marks = _markers(f, dt, w, h, px(SPLIT_MM))
+    if len(set(marks.values())) * w * h > MAX_WORK:  # _peel looks at every cell for every region
+        raise ValueError("map too large or too scattered to clean")
     _check(stop)
     lab = _watershed(f, dt, marks, w, h)
     peeled = _peel(f, lab, void0, w, h, stop)
@@ -386,7 +390,7 @@ def clean_masks(room, image, w, h, grid_mm, stop=None):
     # smooth the outline, each area on its own so that closing never joins two of them through their wall
     sm = _disk(px(SMOOTH_MM))
     core = bytearray(w * h)
-    for area in _areas(peeled, wclosed, w, h):
+    for area in _areas(peeled, wclosed, w, h, stop):
         _check(stop)
         area = _close(area, w, h, sm)
         _check(stop)

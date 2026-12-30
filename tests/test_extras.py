@@ -717,6 +717,28 @@ def test_replace_keeps_the_kind(tls_files, tmp_path):
     run(go())
 
 
+def test_replace_keeps_the_map_and_the_settings_no_form_shows(tls_files, tmp_path):
+    house = "4-1-08:30-0111110-1-0-20-" + str(pack({"route": 1, "custom": 2, "mop_effect": 2, "mop_temp": 1,
+                                                    "suction": 1, "times": 1}, extras.MOP)) + "-0"
+    room = f"4-1-07:00-1111111-1-{MAP}-0-0-" + str(pack({**ROOM_FIELDS, "mop_effect": 2, "mop_temp": 1}, ROOM))
+    house_body = {**{k: decode(house)["settings"][k] for k in ("water", "times")}, "suction": 1, "route": 1,
+                  "clean_type": 2, "kind": "house", "days": [1, 2, 3, 4, 5], "enabled": True, "time": "10:00"}
+    room_body = {"time": "10:00", "days": list(range(7)), "enabled": True, "kind": "rooms", "rooms": [ROOM_ITEM]}
+
+    async def go():
+        async with app_ctx(tls_files, tmp_path) as (app, c, aport, _):
+            app.extras.rooms = lambda: {5, 6}
+            app.extras.map_id = lambda: MAP
+            for old, body in ((house, house_body), (room, room_body)):
+                new = old.replace("08:30", "10:00").replace("07:00", "10:00")
+                status, resp, cmds = await exchange(app, c, "schedule", {**body, "id": 4}, props(old), SET_OK, props(new))
+                assert status == 200 and sent(cmds[1]) == write(new)  # only the time changed
+            other = room.replace(f"-1-{MAP}-0-0-", "-1-5-0-0-")
+            status, resp, cmds = await exchange(app, c, "schedule", {**room_body, "id": 4}, props(other))
+            assert status == 409 and "map 5" in resp["error"] and len(cmds) == 1  # read only
+    run(go())
+
+
 def test_room_and_zone_entries_toggle_byte_for_byte(tls_files, tmp_path):
     async def go():
         async with app_ctx(tls_files, tmp_path) as (app, c, aport, _):

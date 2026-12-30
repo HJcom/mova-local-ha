@@ -114,7 +114,7 @@ def test_mop_again_button_and_retained_press(tls_files, tmp_path):
 # sensors (§4.5)
 
 def sensors(cache):
-    d = Discovery(SimpleNamespace(discovery_set="extras"), None, SimpleNamespace(cache={k: (v, 0) for k, v in cache.items()}),
+    d = Discovery(SimpleNamespace(discovery_set="extras", device_name="R"), None, SimpleNamespace(cache={k: (v, 0) for k, v in cache.items()}),
                   None, None)
     return d.sensors()
 
@@ -141,11 +141,11 @@ def test_second_clean_status(value, text):
 def test_schedules_sensor():
     assert sensors({})["schedules"][0] is None
     assert sensors({(8, 2): 5})["schedules"][0] is None
-    assert sensors({(8, 2): ""})["schedules"] == ("0", {"schedules": []})
+    assert sensors({(8, 2): ""})["schedules"] == ("0", {"schedules": [], "robot": "R"})
     s = "1-1-08:30-0111110-1-0-20-297795617-0; garbage"
     state, attributes = sensors({(8, 2): s})["schedules"]
     assert state == "2" and attributes == {"schedules": [extras.decode("1-1-08:30-0111110-1-0-20-297795617-0"),
-                                                         extras.decode("garbage")]}
+                                                         extras.decode("garbage")], "robot": "R"}
 
 
 def test_sensors_follow_pushes(tls_files, tmp_path):

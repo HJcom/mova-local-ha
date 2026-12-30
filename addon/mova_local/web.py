@@ -295,7 +295,7 @@ async def serve(host, port, state, command=None, camera=None, extras=None, say=N
         if not any(peer_allowed(req.peer, c, device_ip) for c in PEER_CLASSES):
             return 403, {"ok": False, "error": "not allowed from this address"}, {}  # default deny
         routes, ctx, extras, other = first, first_ctx, first_extras, False
-        if path.startswith("/api/"):
+        if path.startswith(("/api/", "/debug/")):
             try:
                 name = _robot_name(req.target)
             except ValueError:

@@ -1030,6 +1030,13 @@ function roomName(id) {
   return r ? r.name : null;
 }
 
+// keep: the edited schedule's shortcut, listed even when the robot no longer has it
+function schedShortcuts(keep) {
+  const list = S.shortcuts ? S.shortcuts.shortcuts : [], options = list.map(s => [s.id, s.name + " (id " + s.id + ")"]);
+  if (keep !== null && !list.some(s => s.id === keep)) options.push([keep, "Shortcut " + keep + " (not on the robot)"]);
+  fill("sched-sc", options);
+}
+
 function renderSchedules() {
   const list = $("sched-list"), data = S.sched;
   list.replaceChildren();
@@ -1048,7 +1055,8 @@ function renderSchedules() {
     list.append(li);
   }
   if (data && !data.schedules.length) list.append(el("li", null, "No cleaning schedules."));
-  fill("sched-sc", (S.shortcuts ? S.shortcuts.shortcuts : []).map(s => [s.id, s.name + " (id " + s.id + ")"]));
+  const now = $("sched-sc").value;
+  schedShortcuts(S.schedId !== null && now ? Number(now) : null);
   renderSchedRooms(null);
 }
 
@@ -1071,10 +1079,7 @@ function schedFill(f) {
     select("sched-times", "Passes", PASSES, house.times),
     select("sched-route", "Route", withValue(ROUTES, house.route), house.route));
   if (f.kind === "shortcut" && f.shortcut !== null) {
-    if (!S.shortcuts || !S.shortcuts.shortcuts.some(s => s.id === f.shortcut)) {
-      fill("sched-sc", [...(S.shortcuts ? S.shortcuts.shortcuts : []).map(s => [s.id, s.name + " (id " + s.id + ")"]),
-                        [f.shortcut, "Shortcut " + f.shortcut + " (not on the robot)"]]);
-    }
+    schedShortcuts(f.shortcut);
     $("sched-sc").value = String(f.shortcut);
   }
   const missing = renderSchedRooms(f.kind === "rooms" ? f.rooms : []);
@@ -2171,7 +2176,7 @@ function wire() {
 async function loadRobots() {
   const res = await get("api/state"), names = res.data && Array.isArray(res.data.robots) ? res.data.robots : [];
   if (!ROBOT && res.data && res.data.robot) ROBOT = res.data.robot;
-  if (names.length < 2) return;
+  if (!names.length || (names.length < 2 && names.includes(ROBOT))) return;  // an old name in the address: offer the others
   const pick = $("robot-pick");
   pick.replaceChildren(...names.map(n => { const o = el("option", null, n); o.value = n; return o; }));
   pick.value = ROBOT;

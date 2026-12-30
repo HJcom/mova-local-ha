@@ -125,5 +125,7 @@ def test_the_card_calls_the_package_it_documents():
     names = set(re.findall(r'_skSend\("(mova_\w+)"', SOURCE))
     assert names == {"mova_schedule", "mova_schedule_enable", "mova_schedule_delete"}
     for name in names:
-        assert re.search(rf"^  {name}:\n    url: http://127\.0\.0\.1:8099/api/extras/{name[5:]}\n", package, re.M), name
+        url = f"http://127.0.0.1:8099/api/extras/{name[5:]}" + "{{ ('?robot=' ~ (robot | urlencode)) if robot is"
+        assert f'  {name}:\n    url: "{url}' in package, name
+    assert package.count("if robot is defined and robot else '' }}\"") == 3
     assert package.count('payload: "{{ body | tojson }}"') == 3

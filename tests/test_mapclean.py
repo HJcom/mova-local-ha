@@ -160,3 +160,10 @@ def test_build_clean_keeps_scale_and_recomputes_the_boxes():
 def test_build_clean_returns_none_when_no_floor_is_left():
     saved = mapimg.SavedMap(1, "A", 0, 0, GRID, W, H, bytes(W * H), {}, None, b"", 2, [], None)
     assert mapimg.build_clean(saved, bytes(W * H)) is None
+
+
+def test_a_map_too_scattered_to_clean_is_refused_before_the_long_work(monkeypatch):
+    monkeypatch.setattr(mapclean, "MAX_WORK", 2 * W * H - 1)  # the house has two regions
+    monkeypatch.setattr(mapclean, "_peel", lambda *a: pytest.fail("started the long work"))
+    with pytest.raises(ValueError):
+        mapclean.clean_cells(*house(), W, H, GRID)

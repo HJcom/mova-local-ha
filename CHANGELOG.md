@@ -6,7 +6,7 @@ Earlier versions, from 0.1.6 (public on 5 December 2026), are in the git history
 
 With several robots, the map page has a robot picker, and edits, schedules, shortcuts and backups go to the robot you picked. The same routes take `?robot=<device_name>`; `/api/state` lists the names. A name or a route that does not fit is refused and never falls back to the first robot ([#55](https://github.com/JustAnotherPU/mova-local-ha/issues/55)). Tested with two simulated robots only.
 
-You can list, create, change, switch and delete cleaning schedules on the map page and in the glass card (0.1.33). The card needs the package `docs/ha/mova_schedules.yaml`. Thanks to @seasox ([PR #79](https://github.com/JustAnotherPU/mova-local-ha/pull/79)).
+You can list, create, change, switch and delete cleaning schedules on the map page and in the glass card (0.1.33). The card needs the package `docs/ha/mova_schedules.yaml`. Changing a schedule keeps its hidden mop settings, and one made on another map is refused until you select that map. Thanks to @seasox ([PR #79](https://github.com/JustAnotherPU/mova-local-ha/pull/79)).
 
 New option `map_clean`, off by default: a second map camera without the floor that lidar draws behind mirrors and windows. Thanks to @DastardlyDino ([PR #71](https://github.com/JustAnotherPU/mova-local-ha/pull/71)).
 

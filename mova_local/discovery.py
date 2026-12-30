@@ -556,7 +556,7 @@ class Discovery:
                 or {1: "extra area unreachable", 2: "extra cleaning completed"}.get(result)
                 or ("idle" if status is not None or result is not None else None))
         return {
-            "schedules": (None if rows is None else str(len(rows)), {"schedules": rows}),
+            "schedules": (None if rows is None else str(len(rows)), {"schedules": rows, "robot": self.cfg.device_name}),
             "extra_zone_status": (zone, {"status": status, "result": result}),
             "second_clean_status": (None if second is None else "running" if second == 1 else "idle", {"value": second}),
         }

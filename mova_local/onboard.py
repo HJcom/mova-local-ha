@@ -712,7 +712,8 @@ class Onboard:
         state, task = got.get(STATE, (None,))[0], got.get(TASK_STATUS, (None,))[0]
         charge = got.get(CHARGING, (None,))[0]
         # waiting_for_task: also said on the dock, until the off-peak hours (entities.vacuum has the same rule)
-        docked = state in DOCKED or (state == State.WAITING_FOR_TASK and type(charge) is int and charge in (1, 3))
+        docked = state in DOCKED or (state == State.WAITING_FOR_TASK and type(charge) is int and charge in (1, 3)
+                                      and got.get((4, 1), (None,))[0] != 3)  # 3: driving home (entities.on_dock)
         return type(state) is int and docked and type(task) is int and not task_open(got)
 
     async def _push(self, ctx, licence, kind):

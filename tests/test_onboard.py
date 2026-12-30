@@ -39,11 +39,12 @@ def read_reply(licence, as_string=True):
 class FakeCtx:
     """ctx.call through the real guard with the INTERNAL origin; records the canonical params that would go out."""
 
-    def __init__(self, store, state=6, task=0, paused=0, read=None, push="reply", vendor="follow", cached=None, charge=1):
+    def __init__(self, store, state=6, task=0, paused=0, read=None, push="reply", vendor="follow", cached=None, charge=1,
+                 status=0):
         self.guard = Guard(store)
         self.sent, self.raw = [], []
         self.state, self.task, self.paused, self.read, self.push = state, task, paused, read, push
-        self.charge = charge
+        self.charge, self.status = charge, status
         self.vendor, self.cached, self.pushed = vendor, cached, None  # vendor: 10001.11, "follow" = the last push
 
     def value(self, siid, piid):
@@ -57,7 +58,7 @@ class FakeCtx:
         if method == "get_properties":
             vendor = json.dumps({"vendor": self.pushed or "ali", "initStatus": 1}) if self.vendor == "follow" \
                 else self.vendor
-            values = {(2, 1): self.state, (4, 7): self.task, (4, 17): self.paused, (3, 2): self.charge,
+            values = {(2, 1): self.state, (4, 7): self.task, (4, 17): self.paused, (3, 2): self.charge, (4, 1): self.status,
                       onboard.VENDOR_READ: vendor}
             return [{"siid": i["siid"], "piid": i["piid"], "code": 0, "value": values.get((i["siid"], i["piid"]), 0)}
                     for i in out]
@@ -740,5 +741,6 @@ def test_waiting_for_task_counts_as_docked_only_on_the_dock(tmp_path):
         ob = setup(tmp_path)[1]
         for charge, task, ok in ((1, 0, True), (3, 0, True), (2, 0, False), (1, 1, False)):
             assert await ob._docked_idle(FakeCtx(ob.store, state=29, charge=charge, task=task)) is ok
+        assert not await ob._docked_idle(FakeCtx(ob.store, state=29, status=3))  # driving home
         assert not await ob._docked_idle(FakeCtx(ob.store, state=2))
     run(go())
