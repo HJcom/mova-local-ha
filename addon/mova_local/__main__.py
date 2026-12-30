@@ -272,6 +272,18 @@ async def request_frame(app, key):
     return frame
 
 
+def map_request(app):
+    """The POST /api/map/request handler of one robot (app: the app, or an extra robot's namespace)."""
+    async def handler(ctx, req, body):
+        if body:
+            return 400, {"ok": False, "error": "send {}"}, {}
+        frame = await request_frame(app, ("map_request",))
+        if frame is None:
+            return 502, {"ok": False, "error": "the robot sent no map frame"}, {}
+        return 200, {"ok": True, "map_id": frame.map_id, "frame_id": frame.frame_id}, {}
+    return handler
+
+
 # ---------------------------------------------------------------- preflight adapters (O1)
 
 class BrokerStats:
@@ -429,7 +441,7 @@ class SetupRoutes:
         self._tasks = set()
         self.routes = {("GET", "/api/setup/preflight"): (self._preflight, "ingress"),
                        ("POST", "/api/setup/restart"): (self._restart, "ingress"),
-                       ("POST", "/api/map/request"): (self._map_request, "ingress")}
+                       ("POST", "/api/map/request"): (map_request(app), "ingress")}
 
     def configs(self, ctx):
         return ()
@@ -445,14 +457,6 @@ class SetupRoutes:
                 self.at = loop.time()
         return 200, {"ok": True, "checks": self.results, "dns_names": dns_names(self.app.cfg),
                      "dns_overrides": dns_overrides(self.app.cfg)}, {}
-
-    async def _map_request(self, ctx, req, body):
-        if body:
-            return 400, {"ok": False, "error": "send {}"}, {}
-        frame = await request_frame(self.app, ("map_request",))
-        if frame is None:
-            return 502, {"ok": False, "error": "the robot sent no map frame"}, {}
-        return 200, {"ok": True, "map_id": frame.map_id, "frame_id": frame.frame_id}, {}
 
     async def _restart(self, ctx, req, body):
         if body:
@@ -550,7 +554,7 @@ def robot_store(root, cfg):
 
 def _extra_robot(app, cfg, store, setup_mode):
     """One extra robot's parts on its own BrokerView of the shared broker: robot, map, uploads, every provider that
-    gives Home Assistant entities, photo export. The ingress pages, the hub, the album export, TTS and the integration
+    gives Home Assistant entities, the map page's routes, photo export. The setup page, the hub, the album export, TTS and the integration
     API stay with the first robot (config.robot_configs)."""
     did = cfg.device_id or store.did()  # R7: configured, else persisted on first sight
     broker = app.broker.add_robot(did, cfg.device_ip, learn_did=None if cfg.device_id else store.set_did)
@@ -569,7 +573,7 @@ def _extra_robot(app, cfg, store, setup_mode):
     model = functools.partial(rooms.selected_model, forward.saved_map_file)
     edit = mapedit.MapEdit(guard, store, vault, forward.saved_map_file, lambda: forward.live, cfg.advertise_host,
                            cfg.upload_http_port, destructive_enabled=cfg.map_destructive)
-    # start()'s providers in the same order (on a shared suffix the first provider wins), without the ingress ones
+    # start()'s providers in the same order (on a shared suffix the first provider wins), without the setup ones
     providers = [
         tasks.Tasks(),
         station.Station(robot, store),
@@ -577,6 +581,8 @@ def _extra_robot(app, cfg, store, setup_mode):
         robot_gallery := gallery.Gallery(store, forward.saved_map_file, cfg.obstacle_photos),
         rooms.Rooms(store, sel, model, cfg.device_name),
         edit,
+        page := map_page.MapPage(forward.saved_map_file, lambda: forward.live, lambda: edit.destructive_enabled,
+                                 forward, robot_gallery, cfg.device_name),  # served as ?robot=<device_name> (#55)
         shortcuts.Shortcuts(guard, store, sel, model),
         cruise.Cruise(sel),
         extras.Schedules(sel),
@@ -587,6 +593,7 @@ def _extra_robot(app, cfg, store, setup_mode):
     robot.providers = tuple(providers)
     x = SimpleNamespace(cfg=cfg, store=store, broker=broker, guard=guard, robot=robot, camera=camera, forward=forward,
                         ctx=MapContext(robot, providers), discovery=None, photo_export=None)
+    page.routes["POST", "/api/map/request"] = map_request(x), "ingress"
     take_frame = _live_map(x, forward, broker, app.tasks)
     x.uploads_handler = uploads.Uploads(store, cfg.device_ip, vault=vault, on_frame=take_frame)
     x.extras = extras.Extras(robot, store, map_id=sel)
@@ -690,7 +697,7 @@ async def start(cfg, root, host=None):
         app.setup_routes,
         setup_page.SetupPage(),  # O4: "/", "/setup", "/setup.css", "/setup.js" (ingress)
         map_page.MapPage(forward.saved_map_file, lambda: forward.live, lambda: edit.destructive_enabled, forward,
-                         app_gallery),  # F8
+                         app_gallery, cfg.device_name),  # F8
         shortcuts.Shortcuts(guard, store, sel, functools.partial(rooms.selected_model, forward.saved_map_file)),  # PLAN3: shortcut edits (4/8), cruise schedules (8.5)
         cruise.Cruise(sel),
         extras.Schedules(sel),  # GET /api/schedules for the map page (8.2)
@@ -762,8 +769,10 @@ async def start(cfg, root, host=None):
     elif app.album is not None:
         log.warning("album_export needs photo_export on (and a TLS pair): album export is not running")
 
+    robots = {cfg.device_name: None, **{x.cfg.device_name: (x.ctx, x.extras) for x in app.extra}}
+
     def state():
-        return {**robot.state(), "robot": cfg.device_name, "setup_mode": setup_mode,
+        return {**robot.state(), "robot": cfg.device_name, "robots": list(robots), "setup_mode": setup_mode,
                 "photo_export": app.photo_export.status() if app.photo_export is not None else None,
                 "album_export": app.album.status() if app.album is not None and app.album.sink is not None else None,
                 "take_photo": app.take_photo.status() if app.take_photo is not None else None,
@@ -775,7 +784,8 @@ async def start(cfg, root, host=None):
     def serve_page(hosts, port):
         return web.serve(hosts, port, state,
                          lambda method, params: robot.call(method, params, web.COMMAND_TIMEOUT, DEBUG),
-                         camera, app.extras, app.say, forward.saved_map_file, ctx=ctx, device_ip=cfg.device_ip)
+                         camera, app.extras, app.say, forward.saved_map_file, ctx=ctx, device_ip=cfg.device_ip,
+                         robots=robots)
     app.web = await serve_page(where["web"], cfg.web_port)
     app.held.add((cfg.web_port, "tcp"))
     if host is None and web.SUPERVISOR_GATEWAY in where["web"]:

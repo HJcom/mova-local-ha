@@ -224,6 +224,7 @@ class Camera:
         self.viewers = 0
         self._rt_lock = asyncio.Lock()
         self._rt = None  # (session, extra fields) of the open monitor
+        self._ended = None  # when the last monitor was ended: does a quick restart slow the start down? (#77)
         self._exclusive = False  # the open monitor belongs to an exclusive viewer (say, assistant): no one joins
         self._keep = None
         self.live = store.root / "live"
@@ -760,6 +761,7 @@ class Camera:
             self._keep = None
         session, extra = self._rt
         self._rt = None
+        self._ended = self._clock()
         try:
             result = await self._act(1, 1, {"operType": "monitor", "operation": "end", **extra, "session": session})
             if _code(result) != 0:
@@ -856,6 +858,7 @@ class Camera:
         if not (self.rt_url and self.pin):
             return 404, {"error": "real-time video not configured"}, {}
         started = self._clock()  # Home Assistant's 30 s include the PIN unlock and monitor start
+        since = "first start" if self._ended is None else "camera last closed %.1f s before" % (started - self._ended)
         try:
             await self.open_viewer()
         except Busy as e:
@@ -883,7 +886,8 @@ class Camera:
                         asyncio.LimitOverrunError) as e:
                     await close()
                     if isinstance(e, TimeoutError) and read_timeout < RT_READ_TIMEOUT:
-                        log.info("real-time video: no video within %.0f s (%d pulls)", RT_TOTAL, attempt + 1)
+                        log.info("real-time video: no video within %.0f s (%d pulls; %s)", RT_TOTAL, attempt + 1,
+                                 since)
                         if not unreachable:
                             self._count(True, failed=True)
                         # a 504 costs a 15 s handshake, so the pull after it runs out of time: still name the cause
@@ -907,8 +911,8 @@ class Camera:
                 writer.close()  # 502 = the puller got no video: retry on the same open monitor
                 log.debug("real-time video: no video on pull %d, retrying", attempt)
             if attempt:
-                log.info("real-time video: %s after %d pulls, %.1f s", "streaming" if status == 200 else "no video",
-                         attempt + 1, self._clock() - started)
+                log.info("real-time video: %s after %d pulls, %.1f s (%s)",
+                         "streaming" if status == 200 else "no video", attempt + 1, self._clock() - started, since)
         except BaseException:  # live 06/12: a caller's timeout cancelled this wait and the viewer was never released
             await close()
             raise

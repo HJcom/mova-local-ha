@@ -46,7 +46,7 @@ def known_routes(tmp_path):
     return (set(edit.routes) | set(rooms.Rooms(store).routes) | set(mine.routes) | W_ROUTES | F_ROUTES | EXTRAS_ROUTES
             | set(extras.Schedules().routes)
             | set(shortcuts.Shortcuts(None, store).routes) | set(cruise.Cruise().routes)
-            | set(settings.Settings().routes))
+            | set(settings.Settings().routes) | {("GET", "/api/state")})  # web.route: the robots' names
 
 
 def route_classes(tmp_path):
@@ -60,7 +60,7 @@ def route_classes(tmp_path):
 
 
 CALL = re.compile(r'(?<![\w.])(get|post|xSend)\(\s*"(api/[^"?]*)')
-IMAGE = re.compile(r'\.src\s*=\s*"(api/[^"?]*)')
+IMAGE = re.compile(r'\.src\s*=\s*forRobot\("(api/[^"?]*)')
 
 
 def calls(js=JS):
@@ -214,7 +214,8 @@ def test_extras_routes_exist():
 
 def test_every_api_literal_is_a_checked_call():
     # no path reaches fetch() by another way than get(), post(), xSend() or the map image
-    assert sorted(literals()) == sorted(p[1:] for _, p in calls())
+    # (forRobot compares one path: the robots' names are the same on every robot's page)
+    assert sorted(literals()) == sorted([p[1:] for _, p in calls()] + ["api/state"])
     assert not re.search(r'(?<![\w.])(?<!function )(get|xSend)\(\s*[^"\s)]', JS)
     assert len(re.findall(r"\bfetch\(", JS)) == 1  # one place talks to the add-on
     assert "fetch(" in functions()["request"]

@@ -316,13 +316,21 @@ function scheduleText(d, roomName, shortcutName) {
 
 // ---------------------------------------------------------------- talking to the add-on
 
+// The robot this page shows (#55): the one named in the page's own address, else the one the first GET /api/map names.
+// Every request names it, so an edit cannot reach another robot, not even after the add-on's robots were changed.
+let ROBOT = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("robot");
+
+function forRobot(path) {
+  return ROBOT && path !== "api/state" ? path + (path.includes("?") ? "&" : "?") + "robot=" + encodeURIComponent(ROBOT) : path;
+}
+
 async function request(method, path, body) {
   const init = {method, cache: "no-store", headers: {}};
   if (body !== undefined) {
     init.headers = {"Content-Type": "application/json"};
     init.body = JSON.stringify(body);
   }
-  return fetch(path, init);
+  return fetch(forRobot(path), init);
 }
 
 async function readJson(r) {
@@ -496,6 +504,7 @@ function selectedName() {
 
 async function loadMap() {
   const res = await get("api/map");
+  if (!ROBOT && res.status === 200 && res.data && res.data.device_name) ROBOT = res.data.device_name;
   S.pick = S.drag = null;  // they point into the lists replaced here
   S.map = res.status === 200 && res.data ? res.data : null;
   const fresh = S.map && S.map.map && S.map.lists ? S.map.lists : null;
@@ -600,7 +609,7 @@ function render() {
     ". The robot sends it when the map changes or when it restarts. If the vendor app already had a map, restart the " +
     "robot (off, then on again) and wait a minute or two." : "");
   if (m && m.map) {
-    img.src = "api/map/image?map=" + m.map_id + "&v=" + Date.now();
+    img.src = forRobot("api/map/image?map=" + m.map_id + "&v=" + Date.now());
     img.alt = "Image of the saved map " + m.name;
     img.hidden = false;
   } else {
@@ -2126,6 +2135,7 @@ const ROW_ACTIONS = {
   "dnd-enable": doDndEnable, "dnd-delete": doDndDelete,
 };
 const INPUTS = {
+  "robot-pick": doPickRobot,
   "draw-mode": onMode, "x-merge-a": renderHints, "x-split-room": renderHints, "x-temp-action": renderHints,
   "sc-delete-id": renderShortcutHint, "sched-kind": onSchedKind, "wall-pick": onWallPick, "wall-pos": renderOverlay,
 };
@@ -2156,9 +2166,32 @@ function wire() {
   for (const [ev, fn] of Object.entries(POINTER)) $("overlay").addEventListener(ev, fn);
 }
 
+// The robot picker, with several robots only. Another robot is another page load: nothing of this one's map or unsent
+// changes can go along.
+async function loadRobots() {
+  const res = await get("api/state"), names = res.data && Array.isArray(res.data.robots) ? res.data.robots : [];
+  if (!ROBOT && res.data && res.data.robot) ROBOT = res.data.robot;
+  if (names.length < 2) return;
+  const pick = $("robot-pick");
+  pick.replaceChildren(...names.map(n => { const o = el("option", null, n); o.value = n; return o; }));
+  pick.value = ROBOT;
+  $("robot-row").hidden = false;
+}
+
+function doPickRobot() {
+  const pick = $("robot-pick");
+  if (S.busy || pendingGroups().length) {
+    pick.value = ROBOT;
+    return say(S.busy ? "Wait for the running change first." : "Send or discard your changes first.");
+  }
+  location.search = "?robot=" + encodeURIComponent(pick.value);
+}
+
 async function load() {
   wire();
-  await Promise.all([refresh(), loadTasks()]);
+  await loadRobots();
+  await refresh();  // before the lists: it names the robot when the address does not
+  await loadTasks();
   renderTasks();
   schedFill(SCHED_NEW);
 }

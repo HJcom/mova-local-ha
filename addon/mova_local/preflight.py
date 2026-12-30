@@ -441,7 +441,8 @@ async def check_robot(stats, wait=0.0, poll=1.0, broker_port=19974, vendor_port=
                       detail)
     if stats.tcp_accepted:
         return Result("robot", False, "no_connect_packet",
-                      "the robot completed TLS but sent no MQTT CONNECT that was accepted", detail)
+                      "the robot completed TLS but sent no MQTT CONNECT that was accepted. Some firmware may check the"
+                      " host name in the certificate at this point (L40 Ultra AE on 4.3.9_1686, issue #68)", detail)
     hint = f" (this vendor's robots seen so far dial {vendor_port}: check broker_port)" \
         if vendor_port and vendor_port != broker_port else ""
     dreame_hint = "; the robot also asks 114.114.114.114 and 8.8.8.8 directly (seen on an r9419h): " \

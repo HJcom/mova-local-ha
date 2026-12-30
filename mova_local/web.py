@@ -13,6 +13,7 @@ routes (provider.py) are served with the opaque ctx they were registered with.
 import asyncio
 import json
 import re
+from urllib.parse import parse_qs, urlsplit
 
 from . import httpd, mapprobe
 from .broker import RobotOffline, _peer_ip
@@ -22,6 +23,13 @@ from .robot import RobotError
 
 _INGRESS = re.compile(r"/api/hassio_ingress/[^/]+")
 COMMAND_TIMEOUT = 10.0  # inferred: the reference's camera-call timeout; vendor_lic never answers (PROTOCOL §4.3)
+
+
+# What `?robot=<device_name>` reaches on an extra robot (#55). Anything else that names it is refused, never sent to the
+# first robot. extras: only the schedule writes, which the map page sends beside GET /api/schedules.
+ROBOT_PATHS = ("/api/map", "/api/mapedit", "/api/mapvault", "/api/rooms", "/api/shortcuts", "/api/cruise",
+               "/api/schedules", "/api/settings", "/api/gallery")
+ROBOT_EXTRAS = ("schedule", "schedule_enable", "schedule_delete")
 
 
 def _path(target):
@@ -209,6 +217,26 @@ def _provider_routes(ctx):
     return out
 
 
+def _robot_name(target):
+    """The device name in ?robot=, None without one; ValueError when it is given twice or empty."""
+    names = parse_qs(urlsplit(target).query, keep_blank_values=True).get("robot")
+    if names is None:
+        return None
+    if len(names) != 1 or not names[0]:
+        raise ValueError
+    return names[0]
+
+
+def _robot_tables(robots):
+    """{device name: None for the first robot, else (its ctx, its extras, its own routes)}: a robot's handlers always
+    run with that robot's ctx."""
+    out = {}
+    for name, own in robots.items():
+        out[name] = own and (*own, {p: r for p, r in _provider_routes(own[0]).items()
+                                    if any(p == b or p.startswith(b + "/") for b in ROBOT_PATHS)})
+    return out
+
+
 async def _run_route(req, ctx, handler):
     body = None
     if req.method == "POST":
@@ -251,12 +279,14 @@ async def run_mapprobe(req, saved_map_file):
 
 
 async def serve(host, port, state, command=None, camera=None, extras=None, say=None, saved_map_file=None, ctx=None,
-                device_ip=""):
+                device_ip="", robots=None):
     """Start the web listener. state() returns the snapshot; command(method, params) is the guarded robot call;
     camera answers /api/live/<name>; extras answers /api/extras/<name>, and say /api/say and /api/assistant, with the
     gated JSON object; saved_map_file returns the stored upload /9 for /debug/mapprobe. ctx: the provider Context,
-    whose providers' routes are served (provider.py); device_ip: the peer of class `robot`."""
-    routes = _provider_routes(ctx)
+    whose providers' routes are served (provider.py); device_ip: the peer of class `robot`. robots: {device name: None
+    for the first robot, (provider Context, extras.Extras) for an extra one}, which ?robot= on an /api/ path picks."""
+    first, first_ctx, first_extras = _provider_routes(ctx), ctx, extras
+    tables = _robot_tables(robots or {})
 
     async def handler(req):
         path = _path(req.target)
@@ -264,6 +294,19 @@ async def serve(host, port, state, command=None, camera=None, extras=None, say=N
             return 403, {"ok": False, "error": "open this page as 127.0.0.1 or localhost on this machine"}, {}
         if not any(peer_allowed(req.peer, c, device_ip) for c in PEER_CLASSES):
             return 403, {"ok": False, "error": "not allowed from this address"}, {}  # default deny
+        routes, ctx, extras, other = first, first_ctx, first_extras, False
+        if path.startswith("/api/"):
+            try:
+                name = _robot_name(req.target)
+            except ValueError:
+                return 400, {"ok": False, "error": "robot: give one device name"}, {}
+            if name is not None and name not in tables:
+                return 404, {"ok": False, "error": "no robot with this name"}, {}
+            if name is not None and tables[name] is not None:
+                (ctx, extras, routes), other = tables[name], True
+        if other and path not in routes and path[len(EXTRAS):] not in (
+                ROBOT_EXTRAS if path.startswith(EXTRAS) else ()):
+            return 404, {"ok": False, "error": "not available for this robot"}, {}
         if path in routes:
             methods = routes[path]
             if req.method not in methods:

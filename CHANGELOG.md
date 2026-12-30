@@ -2,6 +2,22 @@
 
 Earlier versions, from 0.1.6 (public on 5 December 2026), are in the git history.
 
+## 0.3.23
+
+With several robots, the map page has a robot picker, and edits, schedules, shortcuts and backups go to the robot you picked. The same routes take `?robot=<device_name>`; `/api/state` lists the names. A name or a route that does not fit is refused and never falls back to the first robot ([#55](https://github.com/JustAnotherPU/mova-local-ha/issues/55)). Tested with two simulated robots only.
+
+You can list, create, change, switch and delete cleaning schedules on the map page and in the glass card (0.1.33). The card needs the package `docs/ha/mova_schedules.yaml`. Thanks to @seasox ([PR #79](https://github.com/JustAnotherPU/mova-local-ha/pull/79)).
+
+New option `map_clean`, off by default: a second map camera without the floor that lidar draws behind mirrors and windows. Thanks to @DastardlyDino ([PR #71](https://github.com/JustAnotherPU/mova-local-ha/pull/71)).
+
+Thanks to @gdamms ([PR #78](https://github.com/JustAnotherPU/mova-local-ha/pull/78)):
+
+- A robot that waits on its dock with `waiting_for_task` counts as docked on the setup page.
+- The setup page's restart button works in plain Docker.
+- `sensor.<name>_washing_what` tells a base cleaning from a mop wash.
+
+Two log and setup messages say more. A slow or failed video start says how long before it the camera was last closed ([#77](https://github.com/JustAnotherPU/mova-local-ha/issues/77)). When a robot leaves right after TLS, the setup page says that its firmware may check the host name in the certificate ([#68](https://github.com/JustAnotherPU/mova-local-ha/issues/68)).
+
 ## 0.3.22
 
 The map editor can move and resize zones, walls and other shapes already on the map. Changes wait on the page until you press one button that sends them all. The page also shows the real error when it cannot read the saved maps ([#49](https://github.com/JustAnotherPU/mova-local-ha/issues/49)). A furniture item can get another width and depth, from half to twice its normal size ([#81](https://github.com/JustAnotherPU/mova-local-ha/issues/81)).

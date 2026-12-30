@@ -14,7 +14,8 @@ their own actions only; 6.7 only on the "Read state" button.
                             into forward.live, so MapEdit's class X preflight sees a live frame. 404 is tolerated.
 
 GET /api/map (peer "ha"), the selected saved map of upload /9, the map MapEdit edits and takes inverses from:
-    {"map": bool, "reason": str | None, "destructive_enabled": bool, "maps": [{"map_id", "name", "selected"}],
+    {"device_name": str | None,  # the robot this answer is about; ?robot=<device_name> picks another (web.serve)
+     "map": bool, "reason": str | None, "destructive_enabled": bool, "maps": [{"map_id", "name", "selected"}],
      "version": str | None,                              # changes with every upload /9: the page waits for it
      "map_id", "name", "rotation",                       # name: saved name, else "Map <id>" (F5's confirm rule)
      "left", "top", "grid", "width", "height", "scale",  # image pixel = ((x - left) / grid * scale,
@@ -40,7 +41,7 @@ GET /api/map (peer "ha"), the selected saved map of upload /9, the map MapEdit e
                                          # (the robot's own detection, mapimg.carpet_cells): cell columns x0 to x1 - 1
      "carpets_found": [[x0, y0, x1, y1], ...]}  # the boxes of the carpets the robot found (carpet_polygon,
                                          # else carpet_info: mapdata's carpets.detected); "carpets" are those added
-    With "map" false only "reason", "destructive_enabled", "maps" and "version" are filled.
+    With "map" false only "device_name", "reason", "destructive_enabled", "maps" and "version" are filled.
 GET /api/map/image (peer "ha"): the PNG of the same mapimg.build, so the numbers above match its pixels.
 GET /api/map/path (peer "ha"): the robot's path and obstacles of the current or last clean (forward.path_view), or
     of a past clean from its history map (gallery.Gallery.history, forward.history_track); shape in ENTITIES §6.7.
@@ -154,11 +155,13 @@ class MapPage:
     commands = {}
     send_commands = {}
 
-    def __init__(self, saved_file, live_frame, destructive_enabled=lambda: False, forward=None, gallery=None):
+    def __init__(self, saved_file, live_frame, destructive_enabled=lambda: False, forward=None, gallery=None,
+                 robot=None):
         """saved_file(): path of upload /9 or None. live_frame(): newest live frames.Frame or None. forward: the
-        forward.Forward whose path GET /api/map/path serves; gallery: the gallery.Gallery whose history maps it reads."""
+        forward.Forward whose path GET /api/map/path serves; gallery: the gallery.Gallery whose history maps it reads.
+        robot: the device name, so the page knows which robot it edits (#55)."""
         self._saved_file, self._live_frame, self._destructive = saved_file, live_frame, destructive_enabled
-        self._forward, self._gallery = forward, gallery
+        self._forward, self._gallery, self._robot = forward, gallery, robot
         self._error = None  # why the newest /9 cannot be read, or None
         self._cache = None  # (/9 stat key, (saved list, selected entry, SavedMap or None, model or None))
         self.routes = {("GET", "/map"): (_file("map.html"), "ingress"),
@@ -202,7 +205,7 @@ class MapPage:
 
     async def _map(self, ctx, req, body):
         saved, entry, built, model = self._selected()
-        out = {"map": False, "reason": None, "destructive_enabled": bool(self._destructive()),
+        out = {"device_name": self._robot, "map": False, "reason": None, "destructive_enabled": bool(self._destructive()),
                "version": "-".join(map(str, self._cache[0])) if self._cache else None,
                "maps": [{"map_id": m["map_id"], "name": m["name"] or f"Map {m['map_id']}", "selected": m["selected"]}
                         for m in (saved or {}).get("maps", ()) if m["map_id"] is not None]}
