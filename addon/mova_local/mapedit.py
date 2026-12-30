@@ -722,9 +722,12 @@ class MapEdit:
             saved, _, key = fresh
             maps = [m for m in saved["maps"] if m["map_id"] is not None]
             names = [m["name"] or f"Map {m['map_id']}" for m in maps]
+            withid = [f"{n} ({m['map_id']})" for m, n in zip(maps, names)]
+            labels = [w if names.count(n) > 1 else n for w, n in zip(withid, names)]
+            if len(set(labels)) < len(labels):  # a map named like another one's label, "A (7)"
+                labels = withid
             options, current = {}, None
-            for m, name in zip(maps, names):
-                option = f"{name} ({m['map_id']})" if names.count(name) > 1 else name
+            for m, option in zip(maps, labels):
                 options[option] = m["map_id"]
                 current = option if m["selected"] else current
             self._options = (key, options, current)
@@ -737,15 +740,20 @@ class MapEdit:
 
     def states(self, ctx):
         options, current = self._map_options()
-        return {"selected_map": (current, {"map_id": options.get(current)}, not entities.task_open(ctx.cache))}
+        return {"selected_map": (current, {"map_id": options.get(current)}, self._idle(ctx))}
+
+    @staticmethod
+    def _idle(ctx):
+        """No open task, and the robot's status (4.1) has been read: task_open is False on an empty cache too."""
+        return entities.num(ctx.cache, (4, 1)) is not None and not entities.task_open(ctx.cache)
 
     async def _select_command(self, ctx, payload):
         options, current = self._map_options()
         option = payload.decode("utf-8", "replace")
         if option not in options or option == current:
             return
-        if entities.task_open(ctx.cache):
-            log.info("map not selected: a task is open")
+        if not self._idle(ctx):
+            log.info("map not selected: a task is open, or the robot's status is not known yet")
             return
         await self.send_commands["selected_map"](ctx, {"map_id": options[option]})
 

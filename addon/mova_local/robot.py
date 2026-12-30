@@ -211,7 +211,7 @@ class Robot:
         # inferred: reachability first, because a passing 4/6 check is ledgered for good (R3) and must not be wasted.
         if did is None or not self.broker.robot_reachable(topic):
             raise RobotOffline("robot not connected or not subscribed to /ctrl/")
-        if method == "vendor_lic" and self.cfg.hub_stock_licence:  # here, so that no origin gets around it
+        if method == "vendor_lic" and getattr(self.cfg, "hub_stock_licence", False):  # here, so that no origin gets around it
             raise Denied("R4", "hub_stock_licence is on: the robot keeps its own licence")
         safe = self.guard.check(method, _with_did(params, did), origin)
         rid = next(self._ids)

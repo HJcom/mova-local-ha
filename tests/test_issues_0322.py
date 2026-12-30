@@ -95,11 +95,18 @@ def test_81_selected_map(tmp_path, monkeypatch):
     env.file.write_text(json.dumps(one))
     ((component, suffix, cfg),) = env.p.configs(env.ctx)
     assert (component, suffix, cfg["options"]) == ("select", "selected_map", ["Ground", "Upstairs"])
+    write("A", "A", "A (7)")  # ids 7, 8, 9: every map keeps an option of its own
+    assert sorted(env.p._map_options()[0].values()) == [7, 8, 9]
     write("Ground", "Ground", None)
     ((_, _, cfg),) = env.p.configs(env.ctx)
     assert cfg["options"] == ["Ground (7)", "Ground (8)", "Map 9"]
-    assert env.p.states(env.ctx)["selected_map"] == ("Ground (7)", {"map_id": 7}, True)
+    assert env.p.states(env.ctx)["selected_map"] == ("Ground (7)", {"map_id": 7}, False)
     send = env.p.commands["select/selected_map"]
+    run(send(env.ctx, b"Map 9"))  # just after a start: the robot's status is not known yet
+    assert not env.ctx.robot_calls()
+    env.ctx.cache.update(cache(2))
+    env.ctx.cache[(4, 1)] = (0, 0.0)
+    assert env.p.states(env.ctx)["selected_map"][2] is True
     for payload in (b"Ground (7)", b"Attic", b"\xff"):  # already selected, unknown, not text
         run(send(env.ctx, payload))
     monkeypatch.setattr(ent, "task_open", lambda c: True)
