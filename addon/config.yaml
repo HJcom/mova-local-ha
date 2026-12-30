@@ -1,6 +1,6 @@
 # Kept flat (one "key: value" per line, values quoted) so tests/test_addon_packaging.py can read it without a YAML library.
 name: "MOVA Local"
-version: "0.3.21"
+version: "0.3.22"
 slug: "mova_local"
 description: "Local stand-in for the MOVA cloud: robot MQTT broker, uploads, real-time video hub and a setup page"
 arch:
@@ -11,7 +11,8 @@ startup: "application"
 boot: "manual"
 init: false
 ingress: true
-ingress_port: 8099
+# 0: the Supervisor picks a free port, read back at the start (#32). web_port stays the fixed local port
+ingress_port: 0
 panel_icon: "mdi:robot-vacuum"
 # PHASE2 C1: the built-in hub needs the real network; every listener binds or filters itself (C3)
 host_network: true
