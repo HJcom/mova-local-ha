@@ -52,7 +52,7 @@ Secrets come from add-on options of type `password` or from files the user provi
 - Leave at least 6 s between clips.
 - Never leave the robot recording when a loop ends.
 - Never run near-live and real-time at the same time.
-- Keep-alive every 20 s while a real-time viewer exists; send monitor `end` when the last viewer leaves (VIDEO.md).
+- Keep-alive every 20 s while a real-time viewer exists; send monitor `end` when the last viewer leaves, or at most 20 s later so that the next viewer can go on with the same monitor. Clips and PIN commands end it first (VIDEO.md §5.7).
 
 ### R9. Never serve the wrong file as a map
 No "newest upload" fallback for a missing object name. Return empty and log it (HA-INTEGRATION.md §3.9).

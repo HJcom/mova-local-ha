@@ -18,7 +18,9 @@ Thanks to @gdamms ([PR #78](https://github.com/JustAnotherPU/mova-local-ha/pull/
 
 The docs name the address of Dreame's sound-package list for the EU. Thanks to @Molier ([PR #35](https://github.com/JustAnotherPU/mova-local-ha/pull/35)).
 
-Two log and setup messages say more. A slow or failed video start says how long before it the camera was last closed ([#77](https://github.com/JustAnotherPU/mova-local-ha/issues/77)). When a robot leaves right after TLS, the setup page says that its firmware may check the host name in the certificate ([#68](https://github.com/JustAnotherPU/mova-local-ha/issues/68)).
+Real-time video keeps the camera open for 20 seconds after the last viewer leaves or a start gets no video. The next request goes on with the same camera session, where before the robot had to start again. This should help the slow and failed starts on the X50 Ultra, but nobody has tried it on one yet ([#77](https://github.com/JustAnotherPU/mova-local-ha/issues/77)). The log also says how long the camera was closed before a slow start.
+
+Known limit: the Dreame L40 Ultra AE on firmware 4.3.9_1686 still does not connect. It drops the connection right after TLS, most likely because it wants the vendor server's host name in the certificate, which the add-on cannot provide. The setup page and the README now say so ([#68](https://github.com/JustAnotherPU/mova-local-ha/issues/68)).
 
 ## 0.3.22
 
