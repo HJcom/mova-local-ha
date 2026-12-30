@@ -182,6 +182,24 @@ def test_talk_needs_xp2p_info(tmp_path, monkeypatch):
     assert not log.exists()
 
 
+def test_talk_takes_the_info_the_hub_gives_it(tmp_path, monkeypatch):
+    """Dreame robots never report xp2p info: start_embedded points Talk.info at the STUN-built one."""
+    log = fake_talker(tmp_path, monkeypatch, "print('sent=3 fails=0', file=sys.stderr)\n")
+
+    async def go():
+        broker = SimpleNamespace(xp2p_info=None, age=lambda: 1.0)
+        c = cfg()
+        talk = talkmod.Talk(c, broker, c.stun_port)
+        talk.info = lambda: INFO
+        srv = await httpd.serve("127.0.0.1", 0, Flv(c, broker, c.stun_port, talk).handle)
+        try:
+            assert (await post(srv.sockets[0].getsockname()[1], "/talk", fake_flv()))[0] == 200
+        finally:
+            await httpd.stop(srv)
+    run(go())
+    assert entries(log)[1]["argv"][0] == INFO
+
+
 def test_one_speaker_at_a_time(tmp_path, monkeypatch):
     gate = tmp_path / "gate"
     fake_talker(tmp_path, monkeypatch, f"while not os.path.exists({str(gate)!r}):\n    time.sleep(0.02)\n"

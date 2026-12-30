@@ -28,13 +28,16 @@ Local DNS overrides (exact names, no wildcards needed). Only rewrite the names o
 |---|---|---|---|---|
 | `<SHARD>.mt.<REGION>.iot.mova-tech.com` (seen: shard `20000`) | `<HA_IP>` | robot MQTT | 19974 (TLS) | [unverified] |
 | `<REGION>.iot.mova-tech.com` | `<HA_IP>` | HA integration HTTP API (account type MOVA) | 13267 (TLS) | [observed] |
+| `app.mt.<REGION>.iot.mova-tech.com` | `<HA_IP>` | HA integration MQTT (account type MOVA), Tasshack v2.0.4+ | 19974 (TLS) | [Tasshack v2.0.5: protocol.py:1179, 1203] |
 | `<SHARD>.mt.<REGION>.iot.dreame.tech` (seen: shard `10000`) | `<HA_IP>` | robot MQTT, Dreame | 19973 (TLS) | [observed] on `dreame.vacuum.r9419h`, `dreame.vacuum.r9434j` |
 | `<REGION>.iot.dreame.tech` | `<HA_IP>` | HA integration HTTP API (account type Dreame) | 13267 (TLS) | [observed] |
+| `app.mt.<REGION>.iot.dreame.tech` | `<HA_IP>` | HA integration MQTT (account type Dreame), Tasshack v2.0.4+ | 19973 (TLS) | [observed] on `dreame.vacuum.r9419h` |
 | Tencent names (only for real-time video) | `<HUB_IP>` | robot's Tencent SDK | 8883, UDP 20002, 443 | see VIDEO.md §4 |
 
 Notes:
 - The robot learned its broker name and port (`bindDomain`) when it was paired with the vendor app. It keeps them. MOVA uses port 19974, Dreame uses 19973 [observed on `dreame.vacuum.r9419h`].
 - Upload URLs given to the robot carry `<HA_IP>` directly, so they need no DNS [observed].
+- Tasshack v2.0.5+ resolves the `app.mt.` name over Alibaba's HTTP DNS (`https://223.6.6.6/resolve`) first and uses the system resolver only when that fails, so the override alone does not catch it. Reject TCP 443 from the HA host to `223.6.6.6` and `223.5.5.5` [observed on `dreame.vacuum.r9419h`; Tasshack v2.0.5: protocol.py:1180-1202].
 - The robot's internet access should be blocked at the firewall once it is local, so it cannot reach the real cloud [unverified].
 - To return to the vendor cloud (firmware update, re-pair): disable the DNS overrides and power-cycle the robot. A Wi-Fi kick does not break an open TCP session to the real cloud [unverified].
 
@@ -55,7 +58,7 @@ None of these may be exposed to the internet.
 
 - Robot to MQTT broker: the robot verifies the server chain against a private vendor root and does not check hostname or EKU [unverified].
 - The robot pins that vendor root: a chain under any other CA, even with the same subject names, is refused [observed fw 4.3.9, PLAN §4 slice 0]. This repo does not contain, name or describe the vendor chain.
-- The HA integration's own TLS client accepts either a chain to that same embedded private root (when `private_ca=True`) or a public chain with a matching hostname [Tasshack: protocol.py:162-206]. It uses `private_ca=True` for MQTT [Tasshack: protocol.py:691-696], and for HTTP only with our local patch [observed].
+- The HA integration's own TLS client accepts either a chain to that same embedded private root (when `private_ca=True`) or a public chain with a matching hostname [Tasshack: protocol.py:162-206]. It uses `private_ca=True` for MQTT [Tasshack: protocol.py:691-696], and for HTTP only with our local patch [observed]. Only the integration dials 13267, so the API can have a certificate of its own (`api_tls_cert_file`, HA-INTEGRATION.md §9.1).
 - Robot to HTTPS upload: the robot checks the upload certificate against its public CA bundle and aborts with TLS alert 48 (unknown_ca). Hence the plain-HTTP upload port [unverified].
 
 Consequence for a publishable product: the vendor-derived key cannot ship in our repo. The add-on must load its broker and API certificate and key from user-supplied files (config option, see RULES.md). Users supply a chain their robot accepts; this repo does not say how to obtain one (PLAN.md §4).
@@ -142,9 +145,10 @@ Push, robot to cloud, on `/status/...` [observed]:
    - Re-encode: zlib (default level; the integration only inflates, and the robot itself uses a fast level) then standard base64. Leave every other byte alone [observed].
    - Why: live P-frames carry a temporary map id, and the integration drops frames whose map id differs from the map it holds [observed].
    - The live frame files `/0` and `/1` (§7) are served with the same rewrite (HA-INTEGRATION.md §3.10) [observed].
-   - Saved map id = bytes 0-1 of the first decodable `mapstr[].map` blob in upload file `/9` (§7). If there is no saved map yet, forward unchanged. Re-read lazily until found [observed].
+   - A history map (named by event 4.1 piid 9) has a temporary map id in its header too. Its saved map is the tail's `curid`, or the header id of the frame in the tail's `rism` (ENTITIES §6.7) [observed].
+   - Saved map id = bytes 0-1 of the `mapstr[].map` blob in upload file `/9` whose map id is `curr_id`, else of the first decodable one (§7). If there is no saved map yet, forward unchanged. Re-read lazily until found [observed].
    - No `9.frame` file is needed [observed].
-4. Path collection (optional, feeds the synthetic I-frame in HA-INTEGRATION.md §5): from each live frame, read the JSON tail (after the pixel block) and its `tr` string. Append it to a persisted path string unless the string already ends with it. Keep the last 30,000 characters. Clear it when a new clean starts (siid 2 aiid 1) [observed].
+4. Path collection (feeds the synthetic I-frame in HA-INTEGRATION.md §5 and the path of ENTITIES.md §6.7): from each live frame, read the JSON tail (after the pixel block) and its `tr` string. Append it to a persisted path string unless the string already ends with it. Keep at most 8000 points, cut at whole tokens (ENTITIES §6.7). Clear it when a task opens, from the robot's state (ENTITIES §6.7); a relayed start (siid 2 aiid 1) no longer clears it [observed].
 
 ## 5. Robot queries (`/query/...`) and replies
 

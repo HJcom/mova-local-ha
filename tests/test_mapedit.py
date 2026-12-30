@@ -292,7 +292,7 @@ def test_class_r_routes_are_ha_and_class_x_routes_ingress(tmp_path):
         assert path.startswith(("/api/mapedit/", "/api/mapvault"))
         assert peer == ("ingress" if path.startswith("/api/mapedit/x/") else "ha"), path
     assert not any("x/" in n or "merge" in n or "delete" in n for n in e.p.send_commands)
-    assert e.p.commands == {} and e.p.poll == ()
+    assert set(e.p.commands) == {"select/selected_map"} and e.p.poll == ()  # class R only (#81)
     assert len(web._provider_routes(SimpleNamespace(providers=[e.p]))) == len(e.p.routes)  # no clash, all valid
 
 

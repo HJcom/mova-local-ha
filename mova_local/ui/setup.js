@@ -8,7 +8,7 @@ const IPV4 = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[
 const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/i;
 
 // D3 recipes: copy-paste blocks for the exact names given and this machine's address, or a name's own address from
-// `overrides` (the API name answers integration_host). Nothing else goes in.
+// `overrides` (the integration's names answer integration_host). Nothing else goes in.
 function recipes(names, ip, overrides) {
   const at = n => (overrides || {})[n] || ip;
   const ok = (Array.isArray(names) ? names : []).filter(n => typeof n === "string" && HOST.test(n) && IPV4.test(at(n)));
@@ -56,6 +56,7 @@ function dnsNames(data, checks) {
 function switchBlock(st, checks, restartPending) {
   const lic = st && st.licence;
   if (!lic) return "The setup state could not be read.";
+  if (lic.stock_mode) return "The option hub_stock_licence is on: the robot keeps its own licence.";
   if (!lic.backup) return "Back up the original licence first (5a).";
   if (!lic.generated) return "Generate a licence first (5b).";
   if (restartPending) return "Restart the add-on first (5c), then run the checks.";
@@ -311,7 +312,9 @@ function renderLicence() {
   const lic = S.status && S.status.licence;
   if (!lic) { say("lic-state", ""); return; }
   const parts = [lic.backup ? `Backup stored (vendor: ${lic.backup_vendor}).` : "No backup yet.",
-    lic.generated ? `Generated licence ready (product key ${lic.tx_product_key}).`
+    lic.stock_mode ? "The option hub_stock_licence is on: steps that change the robot's licence are off." : "",
+    lic.stock_mode && lic.generated ? `Licence for the hub stored (product key ${lic.tx_product_key}).`
+      : lic.generated ? `Generated licence ready (product key ${lic.tx_product_key}).`
       : lic.from_options ? "The add-on options hold a licence." : "No licence generated yet.",
     lic.active ? `Last push: ${lic.active === "generated" ? "the generated licence" : "the backup"}.` : "",
     lic.robot_vendor ? `The robot reports vendor: ${lic.robot_vendor}.` : "",
@@ -450,7 +453,11 @@ async function takeBackup() {
   say("backup-msg", "Reading the licence from the robot...");
   $("backup-shape").hidden = true;
   const res = await post("api/setup/licence/backup", {});
-  if (res.status === 200) {
+  if (res.status === 200 && res.data.stock) {
+    say("backup-msg", `The robot's own licence is stored for local video (product key ${res.data.tx_product_key}). ` +
+      "Nothing was sent to the robot and there is no backup. Next: restart the add-on.");
+    after(res);
+  } else if (res.status === 200) {
     S.token = res.data.download_token;
     $("btn-download").hidden = false;
     say("backup-msg", `Backup stored: ${res.data.fields.length} fields, vendor ${res.data.vendor}. ` +

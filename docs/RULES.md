@@ -140,11 +140,11 @@ Option names are proposals. Defaults are the values that work for this robot.
 |---|---|---|---|
 | `advertise_host` | str? | `""` | `<HA_IP>`, reachable by the robot; used in `bindDomain`, upload URLs and the DNS answers. Empty = the primary address from the Supervisor's network info, else the default-route address (shown on the setup page) |
 | `bind_host` | str? | `""` | bind address of the uploads, API and DNS listeners instead of `advertise_host`. Set it when the robot reaches this host through a port forward, so `advertise_host` is not an address of this host; two different addresses of this host fail the preflight check. With `hub`, set this host's own address, not `0.0.0.0`: STUN and the gateway bind it and our client uses it as its agent, while the robot is still told `advertise_host` (VIDEO §5.5). `0.0.0.0` opens the uploads and API ports, which have no authentication, on every interface |
-| `integration_host` | str? | `""` | broker host in the integration's `bindDomain` instead of `advertise_host`. Set it when Home Assistant cannot reach `advertise_host`, e.g. a port forward only the robot's traffic passes through. Also the address the API name resolves to (built-in DNS, its pre-flight check and the setup page recipes) |
+| `integration_host` | str? | `""` | broker host in the integration's `bindDomain` instead of `advertise_host` (Tasshack v2.0.4+ only takes the port from it, HA-INTEGRATION.md §1). Set it when Home Assistant cannot reach `advertise_host`, e.g. a port forward only the robot's traffic passes through. Also the address the integration's API and MQTT names resolve to (built-in DNS, its pre-flight check and the setup page recipes) |
 | `broker_port` | port | `19974` | robot MQTT (TLS); also the port in `bindDomain` |
 | `api_port` | port | `13267` | integration HTTPS API |
 | `upload_http_port` | port | `19980` | robot uploads, plain HTTP |
-| `web_port` | port | `8099` | UI, camera streams, diagnostics (ingress). Binds 127.0.0.1 and the Supervisor network address only (PHASE2 §C3) |
+| `web_port` | port | `8099` | UI, camera streams, diagnostics. Binds 127.0.0.1 and the Supervisor network address only (PHASE2 §C3). The sidebar page uses a second port that the Supervisor picks (`ingress_port: 0`, #32), on the Supervisor network address only |
 | `integration_api` | bool | `false` | the Tasshack integration's HTTPS API on `api_port` and its broker clients. Off: 13267 does not listen and the broker refuses every client id but the robot's |
 | `dns` | list(off\|on) | `off` | built-in DNS on `advertise_host`:53/udp for the robot's cloud names (PHASE2 §D3). Not a house resolver |
 | `dns_check_resolver` | str? | `""` | IPv4 address of the DNS server the pre-flight DNS checks ask, for example AdGuard Home or Pi-hole on another host than the router (#17). Loopback, broadcast, multicast and link-local addresses are refused: the robot cannot ask them. Empty = the default gateway |
@@ -152,8 +152,10 @@ Option names are proposals. Defaults are the values that work for this robot.
 ### TLS
 | Option | Type | Default | Purpose |
 |---|---|---|---|
-| `tls_cert_file` | str? | `""` | PEM chain for the broker and the API; user-supplied, outside the repo (PROTOCOL.md §3) |
+| `tls_cert_file` | str? | `""` | PEM chain for the broker, and for the API unless it has its own pair; user-supplied, outside the repo (PROTOCOL.md §3) |
 | `tls_key_file` | str? | `""` | matching private key; user-supplied. Both empty (and none uploaded on the setup page) = setup mode: only the web port, the checks and the DNS run |
+| `api_tls_cert_file` | str? | `""` | PEM chain for the API on `api_port` only, for example from the user's own CA (HA-INTEGRATION.md §9.1). Never shown to the robot. Read only with `integration_api` on |
+| `api_tls_key_file` | str? | `""` | matching private key. Both empty = the API uses `tls_cert_file` and `tls_key_file`; only one set = configuration error |
 
 ### HA MQTT discovery (optional)
 | Option | Type | Default | Purpose |
@@ -195,11 +197,12 @@ Option names are proposals. Defaults are the values that work for this robot.
 |---|---|---|---|
 | `tx_product_key` | str? | `""` | `<PK>` |
 | `tx_device_name` | str? | `""` | `<DN>` |
-| `tx_device_secret` | password? | `""` | `<SECRET>` (base64, 16 bytes or more) |
+| `tx_device_secret` | password? | `""` | `<SECRET>` (base64, 16 bytes or more; 12 or more with `hub_stock_licence`) |
 | `hub` | bool | `false` | run the built-in hub in this add-on: TLS-PSK broker on 8883, STUN on 20002/udp, hub HTTP on 127.0.0.1:18080 (PHASE2 §C) |
 | `hub_passthrough` | str? | `""` | `host:port` for 8883 peers that are not the robot (another add-on moved off 8883); empty = they are closed |
 | `hub_gateway` | off \| on \| reset | `off` | answer the robot's Tencent gateway calls on port 80 of the hub (VIDEO §5.8); `reset` hands the robot back to the Tencent gateway |
 | `hub_gateway_port` | port | `80` | where the gateway listens. The robot always calls port 80: change it only behind a port forward from 80 to this port |
+| `hub_stock_licence` | bool | `false` | real-time video with the robot's own `tx` licence when its secret is 12 to 15 bytes (VIDEO §5.2). Only the hub takes the short secret; R4 is unchanged, and the setup page refuses generate, switch and rollback while it is on |
 
 The `tx_*` triple, `advertise_host`, `device_ip`, `camera_pin`, `dns` and the TLS pair may instead come from `/data/setup.json` (the setup page); a non-empty option wins, group by group.
 
@@ -228,7 +231,8 @@ The `tx_*` triple, `advertise_host`, `device_ip`, `camera_pin`, `dns` and the TL
 | `secrets/album_rsa.pem` | the add-on's RSA key for the 14/1 exchange (0600) |
 | `secrets/album_key_reply` | the robot's sealed 14/1 reply, stored before it is decrypted (0600) |
 | `secrets/album_file_key` | the robot's album file key, once obtained (0600, never logged) |
-| `map_path.txt` | collected path |
+| `map_path.txt` | collected path of the current or last clean (ENTITIES §6.7) |
+| `obstacles.json` | the live map's last obstacle list, for `sensor.<P>_obstacles` after a restart |
 | `device_id` | if learned, not configured |
 | `live/` | HLS segments, throwaway |
 | `setup.json` | values the setup page manages (0600) |

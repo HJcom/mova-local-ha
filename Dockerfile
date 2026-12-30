@@ -10,6 +10,9 @@ RUN apk add --no-cache ffmpeg openssl \
 
 WORKDIR /app
 COPY mova_local/ /app/mova_local/
+# The base image ships no bytecode and the container can't write any: without this, every video pull (a new Python
+# process) compiles all its imports first, 2.5 s on a slow NAS.
+RUN python3 -c 'import mova_local.__main__, mova_local.hub.xnet.__main__'
 # MOVA_LOCAL_STANDALONE: without the Supervisor, loopback may use the setup page, and only with a loopback Host
 # (docs/DOCKER.md). Never set SUPERVISOR_TOKEN: it turns the Supervisor's 172.30.32.x trust back on.
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 MOVA_LOCAL_STANDALONE=1

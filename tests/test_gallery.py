@@ -101,7 +101,7 @@ def saved_doc():
 
 def test_provider_shape_and_routes_are_ha_only(tmp_path):
     g, ctx, _ = make(tmp_path)
-    assert g.configs(ctx) == () and g.states(ctx) == {}
+    assert not list(g.configs(ctx)) and g.states(ctx) == {}  # no live map yet: no obstacles sensor (#21)
     assert g.commands == {} and g.send_commands == {}
     for (method, path), (handler, peer) in g.routes.items():
         assert method in ("GET", "POST") and path.startswith("/api/gallery") and peer == "ha"

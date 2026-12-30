@@ -3,6 +3,7 @@ import asyncio
 import base64
 import os
 import signal
+import ssl
 from types import SimpleNamespace
 
 from mova_local import __main__ as entry
@@ -133,16 +134,22 @@ def test_dns_names():
 
 def test_dns_names_dreame():
     assert entry.dns_names(wcfg(vendor="dreame")) == ["10000.mt.eu.iot.dreame.tech"]
-    assert "eu.iot.dreame.tech" in entry.dns_names(wcfg(vendor="dreame", integration_api=True))
+    names = entry.dns_names(wcfg(vendor="dreame", integration_api=True))
+    assert "eu.iot.dreame.tech" in names and "app.mt.eu.iot.dreame.tech" in names
 
 
-def test_dns_overrides_give_the_api_name_integration_host():
+def test_dns_names_carry_the_integration_mqtt_name_only_with_the_api():
+    assert "app.mt.eu.iot.mova-tech.com" not in entry.dns_names(wcfg())
+    assert "app.mt.eu.iot.mova-tech.com" in entry.dns_names(wcfg(integration_api=True))
+
+
+def test_dns_overrides_give_the_integration_names_integration_host():
     assert entry.dns_overrides(wcfg(integration_api=True)) == {}
     assert entry.dns_overrides(wcfg(integration_host="198.51.100.5")) == {}  # no API, no API name
     assert entry.dns_overrides(wcfg(integration_api=True, integration_host="198.51.100.5")) == {
-        "eu.iot.mova-tech.com": "198.51.100.5"}
+        "eu.iot.mova-tech.com": "198.51.100.5", "app.mt.eu.iot.mova-tech.com": "198.51.100.5"}
     assert entry.dns_overrides(wcfg(vendor="dreame", integration_api=True, integration_host="198.51.100.5")) == {
-        "eu.iot.dreame.tech": "198.51.100.5"}
+        "eu.iot.dreame.tech": "198.51.100.5", "app.mt.eu.iot.dreame.tech": "198.51.100.5"}
 
 
 def test_primary_ipv4_from_supervisor_network_info():
@@ -193,6 +200,28 @@ def test_integration_api_off_keeps_13267_closed(tls_files, tmp_path):
         finally:
             await entry.stop(app)
     run(go())
+
+
+@pytest.mark.parametrize("own_pair", [True, False])
+def test_the_api_presents_its_own_certificate_when_set(tls_files, api_tls_files, tmp_path, own_pair):
+    def served(server):
+        return ssl.get_server_certificate(("127.0.0.1", server.sockets[0].getsockname()[1]))
+
+    def pem(path):
+        with open(path) as f:
+            return f.read()
+
+    async def go():
+        kw = dict(api_tls_cert_file=api_tls_files[0], api_tls_key_file=api_tls_files[1]) if own_pair else {}
+        app = await entry.start(wcfg(tls_files, integration_api=True, **kw), tmp_path, "127.0.0.1")
+        try:
+            assert await asyncio.to_thread(served, app.broker._server) == pem(tls_files[0])
+            assert await asyncio.to_thread(served, app.api_server) == pem((api_tls_files if own_pair else tls_files)[0])
+            ctx, results = await entry.run_preflight(app)
+            assert ("api_certificate" in [r["id"] for r in results]) is own_pair
+        finally:
+            await entry.stop(app)
+    run(go(), 60)
 
 
 def test_hub_dns_and_rt_url_default_and_stop_order(tls_files, tmp_path, fakes, monkeypatch):
@@ -598,6 +627,18 @@ def test_start_hub_passes_bind_host_and_the_gateway_port(monkeypatch):
     assert (seen["cfg"].bind_ip, seen["cfg"].gateway_port, seen["cfg"].stun_ips) == ("192.0.2.50", 18081, [ADV])
     asyncio.run(entry.start_hub(wcfg(bind_host="0.0.0.0", **base), None))
     assert (seen["cfg"].bind_ip, seen["cfg"].gateway_port) == ("", 80)
+
+
+def test_start_hub_takes_a_short_secret_only_with_the_option(monkeypatch):
+    seen = []
+
+    async def fake(hcfg, secret, mqtt_host=None):
+        seen.append((hcfg.stock_licence, secret))
+    monkeypatch.setattr(entry.hub, "start_embedded", fake)
+    base = dict(hub=True, tx_product_key="ABCDEFGHIJ", tx_device_name="dev", tx_device_secret="abcdEFGH12345678")
+    asyncio.run(entry.start_hub(wcfg(**base), None))
+    asyncio.run(entry.start_hub(wcfg(hub_stock_licence=True, **base), None))
+    assert seen == [(False, b""), (True, base64.b64decode("abcdEFGH12345678"))]
 
 
 async def fake_supervisor(seen, status=200):

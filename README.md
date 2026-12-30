@@ -157,7 +157,7 @@ The project is developed and tested on a MOVA V50 Ultra (`mova.vacuum.r2582a`, f
 | MOVA P10 Pro Ultra V1 | `mova.vacuum.r2491a` | [#3](https://github.com/JustAnotherPU/mova-local-ha/issues/3) |
 | MOVA Z60 Ultra Roller Complete | `mova.vacuum.r9540a` | [#12](https://github.com/JustAnotherPU/mova-local-ha/issues/12) |
 | MOVA V50 Ultra Complete (two on one add-on) | `mova.vacuum.r2582c` | [#4](https://github.com/JustAnotherPU/mova-local-ha/pull/4) |
-| MOVA E40 Ultra | | Reddit (firmware 4.3.9_1801) |
+| MOVA E40 Ultra | `mova.vacuum.r9504a` | [#55](https://github.com/JustAnotherPU/mova-local-ha/issues/55) (firmware 4.3.9_1803) |
 | Dreame X50 Ultra (US) | `dreame.vacuum.r2489k` | [#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2) |
 | Dreame X50 Ultra (EU) | `dreame.vacuum.r9538a` | [#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2) |
 | Dreame X50 Master (EU) | `dreame.vacuum.r9434j` | [PR #44](https://github.com/JustAnotherPU/mova-local-ha/pull/44) (firmware 4.3.9_3872, real-time video with `hub_gateway: on`) |
@@ -165,14 +165,30 @@ The project is developed and tested on a MOVA V50 Ultra (`mova.vacuum.r2582a`, f
 | Dreame (L-series Pro Ultra) | `dreame.vacuum.r9419h` | [#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2), [#6](https://github.com/JustAnotherPU/mova-local-ha/pull/6) |
 | Dreame | `dreame.vacuum.r2338a` | [#10](https://github.com/JustAnotherPU/mova-local-ha/issues/10) |
 | Dreame X40 Ultra | `dreame.vacuum.r2449a` | a user's write-up |
+| MOVA E30 Ultra | `mova.vacuum.r2427a` | [#55](https://github.com/JustAnotherPU/mova-local-ha/issues/55) |
+| MOVA P50 Pro Ultra | `mova.vacuum.r2587a` | [#37](https://github.com/JustAnotherPU/mova-local-ha/issues/37) |
+| MOVA S70 Roller | `mova.vacuum.r5769y` | [#81](https://github.com/JustAnotherPU/mova-local-ha/issues/81) |
+| MOVA S70 Roller | `mova.vacuum.r5769a` | [PR #60](https://github.com/JustAnotherPU/mova-local-ha/pull/60) |
+| MOVA S70 Ultra Roller | `mova.vacuum.r5770h` | [#15](https://github.com/JustAnotherPU/mova-local-ha/issues/15) (real-time video with the robot's own licence) |
+| MOVA V70 Ultra Complete | `mova.vacuum.r5979a` | [#43](https://github.com/JustAnotherPU/mova-local-ha/issues/43) |
+| MOVA Z70 Ultra Roller Complete | `mova.vacuum.r5766h` | [#61](https://github.com/JustAnotherPU/mova-local-ha/issues/61) |
+| Dreame E30 Ultra | `dreame.vacuum.r2427a` | [#49](https://github.com/JustAnotherPU/mova-local-ha/issues/49) |
+| Dreame L10 Ultra | `dreame.vacuum.r2257o` | [PR #24](https://github.com/JustAnotherPU/mova-local-ha/pull/24) |
+| Dreame L10s Ultra (US) | `dreame.vacuum.r2228z` | [#70](https://github.com/JustAnotherPU/mova-local-ha/issues/70) |
+| Dreame L50 Pro Ultra (EU) | `dreame.vacuum.r9445a` | [PR #67](https://github.com/JustAnotherPU/mova-local-ha/pull/67) |
+| Dreame L50s Pro Ultra (EU) | `dreame.vacuum.r5039a` | [#15](https://github.com/JustAnotherPU/mova-local-ha/issues/15) |
+| Dreame L60 Ultra PE (US) | `dreame.vacuum.r50398` | [#50](https://github.com/JustAnotherPU/mova-local-ha/issues/50) |
+| Dreame X40 Master (CN) | `dreame.vacuum.r2473` | [#47](https://github.com/JustAnotherPU/mova-local-ha/issues/47) (no real-time video) |
+| Dreame X50 Ultra Complete (EU) | `dreame.vacuum.r2532v` | [#69](https://github.com/JustAnotherPU/mova-local-ha/issues/69) |
+| Dreame X50 Ultra Complete (EU) | `dreame.vacuum.r2532d` | [#77](https://github.com/JustAnotherPU/mova-local-ha/issues/77) |
 
-Dreame robots need `vendor: dreame` and `broker_port: 19973` ([docs/DOCKER.md](docs/DOCKER.md#dreame-robots)). Video works differently from model to model: near-live video works on the EU X50, not yet on the US X50 (#2). Real-time video needs the robot to take a new video licence, and the P10 Pro Ultra (#23) and the US X50 keep their old one: the setup page says so after the switch. If you try another model, please open an issue with the result, good or bad.
+Dreame robots need `vendor: dreame` and `broker_port: 19973` ([docs/DOCKER.md](docs/DOCKER.md#dreame-robots)). Video works differently from model to model: near-live video works on the EU X50, not yet on the US X50 (#2). Real-time video needs the robot to take a new video licence, and the P10 Pro Ultra (#23), the US X50 and the X40 Master (#47) keep their old one: the setup page says so after the switch. If you try another model, please open an issue with the result, good or bad.
 </details>
 
 <details>
 <summary><b>Where is the dashboard card from the screenshots?</b></summary>
 
-In [card/](card/README.md), with install steps and a script that exports your own floor plan from the add-on. It works with any robot the add-on runs, MOVA or Dreame; the station picture is the MOVA V50's. The add-on also works with any other Home Assistant card.
+In [card/](card/README.md), with install steps and a script that exports your own floor plan from the add-on. It works with any robot the add-on runs, MOVA or Dreame; the station picture is the MOVA V50's. [card/dock-card/](card/dock-card/README.md) is a second, simpler card that uses the same entities and floor plan. The add-on also works with any other Home Assistant card.
 </details>
 
 <details>

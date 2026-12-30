@@ -833,15 +833,38 @@ def test_cleangenius_schedule_create(tls_files, tmp_path):
     run(go())
 
 
+@pytest.mark.parametrize("room_ids, area", [([], "0"), ([5, 6], "5,6")])
+def test_cleangenius_mop_after_vac_create_and_replace(tls_files, tmp_path, room_ids, area):
+    async def go():
+        async with app_ctx(tls_files, tmp_path) as (app, c, aport, _):
+            app.extras.map_id = lambda: MAP
+            app.extras.rooms = lambda: {5, 6}
+            body = {**GENIUS, "time": "13:04", "enabled": False, "smart_clean_mode": 4, "room_ids": room_ids}
+            entry = f"11-0-13:04-0000000-0-{MAP}-0-{4 | 9 << 4}-{area}"
+            fresh = f"{S0};{entry}"
+            status, resp, cmds = await exchange(app, c, "schedule", body, props(S0), SET_OK, props(fresh))
+            assert status == 200 and [sent(x) for x in cmds] == [READ, write(entry), READ]
+            assert decode(resp["entry"])["settings"] == {"smart_clean_mode": 4, "turbidity": 1, "rooms": room_ids}
+
+            # Turning on Deep Cleaning leaves Mop after Vac and the selected rooms intact (#65).
+            deep = f"11-0-13:04-0000000-0-{MAP}-0-{4 | 10 << 4}-{area}"
+            status, resp, cmds = await exchange(app, c, "schedule", {**body, "id": 11, "turbidity": 2},
+                                                props(fresh), SET_OK, props(f"{S0};{deep}"))
+            assert status == 200 and [sent(x) for x in cmds] == [READ, write(deep), READ]
+            assert decode(resp["entry"])["settings"] == {"smart_clean_mode": 4, "turbidity": 2, "rooms": room_ids}
+    run(go())
+
+
 NEW_KIND_BAD = [
     {**SHORTCUT, "shortcut": 0}, {**SHORTCUT, "shortcut": 10000}, {**SHORTCUT, "shortcut": True},
     {**SHORTCUT, "shortcut": "33"}, {k: v for k, v in SHORTCUT.items() if k != "shortcut"}, {**SHORTCUT, "rooms": []},
-    {**GENIUS, "smart_clean_mode": 1}, {**GENIUS, "smart_clean_mode": 4}, {**GENIUS, "turbidity": 0},
-    {**GENIUS, "turbidity": 3}, {**GENIUS, "turbidity": True}, {**GENIUS, "room_ids": [0]},
+    {**GENIUS, "turbidity": 0}, {**GENIUS, "turbidity": 3}, {**GENIUS, "turbidity": True},
+    {**GENIUS, "room_ids": [0]},
     {**GENIUS, "room_ids": [256]}, {**GENIUS, "room_ids": [5, 5]}, {**GENIUS, "room_ids": "5"},
     {**GENIUS, "room_ids": list(range(1, 34))}, {k: v for k, v in GENIUS.items() if k != "room_ids"},
     {**GENIUS, "kind": "genius"},
-]
+] + [{**GENIUS, "smart_clean_mode": mode, "room_ids": rooms}
+     for rooms in ([], [5, 6]) for mode in (1, 5, "4", 4.0, True)]
 
 
 def test_shortcut_and_cleangenius_validation_is_400(tls_files, tmp_path):

@@ -554,3 +554,142 @@ def test_latch_holds_in_memory_when_the_file_cannot_be_written(tmp_path, monkeyp
         with pytest.raises(camera.PinLocked):
             run(cam.unlock("s"))
     assert len(verifies(cam)) == 1 and cam.pin_state == {"code": 1, "fail": 1}
+
+
+# self-heal after a run of slow or failed real-time starts (HEAL_*)
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def healing_camera(tmp_path, wall=1_800_000_000.0):
+    from mova_local.store import Store
+    tmp_path.mkdir(exist_ok=True)
+    clock = Clock()
+    cam = camera.Camera(None, Store(tmp_path), PIN, clock=clock, wall=lambda: wall + clock.t)
+    cam.heal = object()  # only its presence counts in _judge
+    clock.t = camera.HEAL_GRACE
+    return cam, clock
+
+
+def starts(cam, clock, *outcomes, every=30.0):
+    """outcomes: "ok", "slow" or "fail"; the _judge answer of each start, every seconds apart."""
+    out = []
+    for o in outcomes:
+        clock.t += every
+        out.append(cam._judge(o != "ok", failed=o == "fail"))
+    return out
+
+
+def test_a_run_of_bad_starts_ending_on_a_failure_restarts_once(tmp_path):
+    cam, clock = healing_camera(tmp_path)
+    assert starts(cam, clock, "slow", "slow", "fail") == [False, False, True]
+    assert json.loads((tmp_path / camera.HEAL_FILE).read_text())["at"] == [1_800_000_000.0 + clock.t]
+    assert starts(cam, clock, "slow", "slow", "fail") == [False, False, False]  # HEAL_GAP
+    clock.t += camera.HEAL_GAP
+    assert starts(cam, clock, "slow", "slow", "fail") == [False, False, True]  # and again after it
+
+
+def test_failed_starts_retried_at_once_restart(tmp_path):
+    """A failed start lasts RT_TOTAL: a client that tries again at once fails every ~28.5 s (review of the heal)."""
+    cam, clock = healing_camera(tmp_path)
+    assert starts(cam, clock, "fail", "fail", "fail", "fail", every=28.5) == [False, False, False, True]  # >= 60 s
+
+
+def test_slow_starts_that_stream_never_restart(tmp_path):
+    cam, clock = healing_camera(tmp_path)
+    assert starts(cam, clock, *["slow"] * 6) == [False] * 6
+    assert starts(cam, clock, "fail") == [True]  # the run still counts once a start fails
+
+
+def test_a_good_start_ends_the_run(tmp_path):
+    cam, clock = healing_camera(tmp_path)
+    assert starts(cam, clock, "slow", "fail", "ok", "slow", "fail") == [False] * 5
+
+
+def test_an_old_run_is_over(tmp_path):
+    cam, clock = healing_camera(tmp_path)
+    assert starts(cam, clock, "slow", "slow") == [False, False]
+    assert starts(cam, clock, "fail", every=camera.HEAL_GAP) == [False]  # 30 min later: a run of one
+
+
+def test_two_viewers_of_one_start_do_not_make_a_run(tmp_path):
+    cam, clock = healing_camera(tmp_path)
+    assert starts(cam, clock, "fail", "fail", "fail", every=5.0) == [False] * 3  # within HEAL_SPAN
+    assert starts(cam, clock, "fail", every=60.0) == [True]
+
+
+def test_no_restart_while_someone_watches(tmp_path):
+    cam, clock = healing_camera(tmp_path)
+    cam.viewers = 1
+    assert starts(cam, clock, "slow", "fail", "fail") == [False] * 3
+    cam.viewers = 0
+    assert starts(cam, clock, "fail") == [True]  # the run held
+
+
+def test_no_count_without_heal_in_the_grace_in_do_not_disturb_or_on_dreame(tmp_path):
+    cam, clock = healing_camera(tmp_path)
+    clock.t = 0.0
+    assert starts(cam, clock, "fail", "fail", "fail", every=60.0) == [False] * 3  # first HEAL_GRACE after start
+    assert cam._bad == []
+    cam, clock = healing_camera(tmp_path / "b")
+    cam.heal = None
+    assert starts(cam, clock, "fail", "fail", "fail") == [False] * 3
+    cam, clock = healing_camera(tmp_path / "c")
+    cam._dnd_now = lambda: True
+    assert starts(cam, clock, "fail", "fail", "fail") == [False] * 3
+    cam, clock = healing_camera(tmp_path / "d")
+    cam.tx_channel = "pk/dn"
+    assert starts(cam, clock, "fail", "fail", "fail") == [False] * 3
+
+
+def test_restarts_are_capped_per_day_across_add_on_restarts(tmp_path):
+    wall = 1_800_000_000.0
+    (tmp_path / camera.HEAL_FILE).write_text(json.dumps({"at": [wall - 80000, wall - 40000, wall - 7200]}))
+    cam, clock = healing_camera(tmp_path, wall)
+    assert starts(cam, clock, "fail", "fail", "fail") == [False] * 3  # 3 in 24 h
+    (tmp_path / camera.HEAL_FILE).write_text(json.dumps({"at": [wall + 3600]}))
+    cam, clock = healing_camera(tmp_path, wall)
+    assert starts(cam, clock, "fail", "fail", "fail") == [False] * 3  # the wall clock went back: still counts
+    (tmp_path / camera.HEAL_FILE).write_text(json.dumps({"at": [wall - 90000, "x", wall - 7200]}))
+    cam, clock = healing_camera(tmp_path, wall)
+    assert starts(cam, clock, "fail", "fail", "fail") == [False, False, True]  # old and malformed entries dropped
+    for junk in ("[1]", "{\"at\": 5}", "not json", "{\"at\": [1e400]}"):
+        (tmp_path / camera.HEAL_FILE).write_text(junk)
+        cam, clock = healing_camera(tmp_path, wall)
+        assert starts(cam, clock, "fail", "fail", "fail") == [False, False, True]
+    (tmp_path / camera.HEAL_FILE).write_text(json.dumps({"at": [10 ** 400]}))
+    cam, clock = healing_camera(tmp_path, wall)
+    assert starts(cam, clock, "fail", "fail", "fail") == [False] * 3  # OverflowError: no restart, no raise
+
+
+def test_a_record_that_cannot_be_written_means_no_restart(tmp_path, monkeypatch):
+    cam, clock = healing_camera(tmp_path)
+
+    def full(*a):
+        raise OSError("disk full")
+    monkeypatch.setattr(cam.store, "write_atomic", full)
+    assert starts(cam, clock, "fail", "fail", "fail") == [False] * 3
+
+
+def test_the_restart_is_asked_after_the_reply(tmp_path, monkeypatch):
+    cam, clock = healing_camera(tmp_path)
+    asked = []
+
+    async def heal():
+        asked.append(True)
+    cam.heal = heal
+    monkeypatch.setattr(camera, "HEAL_DELAY", 0.0)
+
+    async def go():
+        for o in ("slow", "slow", "fail"):
+            clock.t += 30
+            cam._count(o != "ok", failed=o == "fail")
+        await cam._heal_task
+        assert asked == [True]
+    run(go())

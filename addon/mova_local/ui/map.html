@@ -12,16 +12,47 @@
   <h1>Map</h1>
   <p id="status" role="status" aria-live="polite">Loading the map...</p>
   <button type="button" id="reload">Reload</button>
+  <div id="pending" class="row" hidden>
+    <span id="pending-text"></span>
+    <button type="button" id="send-all">Send all changes</button>
+    <button type="button" id="discard-all">Discard them</button>
+  </div>
 </header>
 
 <main>
 <section aria-labelledby="h-view">
   <h2 id="h-view">Saved map</h2>
   <p id="map-note" class="note"></p>
+  <div class="row">
+    <label for="draw-mode">On the map</label>
+    <select id="draw-mode">
+      <option value="">Look only</option>
+      <option value="move">Move or resize a shape</option>
+      <optgroup label="Draw">
+        <option value="no_go">No-go rectangle</option>
+        <option value="no_mop">No-mop rectangle</option>
+        <option value="walls">Virtual wall (line)</option>
+        <option value="passable">Threshold (line)</option>
+        <option value="impassable">Impassable threshold (line)</option>
+        <option value="ramps">Ramp rectangle</option>
+        <option value="curtains">Curtain (line)</option>
+        <option value="low_lying">Low-lying area rectangle</option>
+        <option value="carpet_rect">Carpet rectangle</option>
+        <option value="carpet_ellipse">Carpet ellipse</option>
+        <option value="furniture">Furniture (click to place, drag to move)</option>
+        <option value="cruise">Cruise point (click)</option>
+        <option value="split">Split line (destructive edits)</option>
+      </optgroup>
+    </select>
+    <button type="button" id="pick-remove" disabled>Remove the picked shape</button>
+    <button type="button" id="undo">Undo the last sent edit</button>
+  </div>
   <div id="stage">
     <img id="map-img" alt="Image of the selected saved map" hidden>
     <svg id="overlay" role="img" aria-label="Rooms, zones, robot and dock drawn over the map"></svg>
   </div>
+  <details>
+  <summary>Legend</summary>
   <ul class="legend" aria-label="Legend">
     <li><span class="swatch no-go" aria-hidden="true"></span>No-go zone: solid outline, label NG</li>
     <li><span class="swatch no-mop" aria-hidden="true"></span>No-mop zone: dashed outline, label NM</li>
@@ -38,45 +69,26 @@
     <li>Cruise points: small squares labelled P1, P2...</li>
     <li>Robot and dock: circles labelled Robot and Dock</li>
   </ul>
+  </details>
 </section>
 
 <section aria-labelledby="h-zones">
   <h2 id="h-zones">Zones</h2>
-  <p class="note">Pick a shape, then drag on the map, or type the corners in millimetres. Changes stay on this page
-    until you send them. Each send replaces the whole list of that kind on the robot and can be undone below.
-    Send one group at a time, then wait for the robot to upload the map again (up to two minutes).</p>
-  <div class="row">
-    <label for="draw-mode">Shape to draw</label>
-    <select id="draw-mode">
-      <option value="">Nothing (look only)</option>
-      <option value="no_go">No-go rectangle</option>
-      <option value="no_mop">No-mop rectangle</option>
-      <option value="walls">Virtual wall (line)</option>
-      <option value="passable">Threshold (line)</option>
-      <option value="impassable">Impassable threshold (line)</option>
-      <option value="ramps">Ramp rectangle</option>
-      <option value="curtains">Curtain (line)</option>
-      <option value="low_lying">Low-lying area rectangle</option>
-      <option value="carpet_rect">Carpet rectangle</option>
-      <option value="carpet_ellipse">Carpet ellipse</option>
-      <option value="furniture">Furniture (click to place, drag to move)</option>
-      <option value="cruise">Cruise point (click)</option>
-      <option value="split">Split line (destructive edits)</option>
-    </select>
-  </div>
+  <p class="note">Choose what to draw above the map, then drag on the map, or type the corners in millimetres. To change
+    a shape, choose "Move or resize a shape" and tap it: drag it to move it, drag a square on it to resize it. Changes
+    stay on this page until you send them. Each send replaces the whole list of that kind on the robot and can be
+    undone.</p>
   <div class="row">
     <label for="shape-x0">x0</label><input id="shape-x0" type="number" step="1">
     <label for="shape-y0">y0</label><input id="shape-y0" type="number" step="1">
     <label for="shape-x1">x1</label><input id="shape-x1" type="number" step="1">
     <label for="shape-y1">y1</label><input id="shape-y1" type="number" step="1">
     <button type="button" id="shape-add">Add this shape</button>
+    <button type="button" id="shape-set" disabled>Move the picked shape here</button>
   </div>
   <h3>No-go, no-mop and virtual walls</h3>
   <ul id="zone-list" aria-label="Zones on the map"></ul>
-  <div class="row">
-    <button type="button" id="zones-send">Send zone changes</button>
-    <button type="button" id="zones-discard">Discard all changes on this page</button>
-  </div>
+  <button type="button" id="zones-send">Send zone changes</button>
   <h3>Thresholds and ramps</h3>
   <ul id="threshold-list" aria-label="Thresholds and ramps on the map"></ul>
   <button type="button" id="thresholds-send">Send threshold and ramp changes</button>
@@ -271,9 +283,8 @@
 
 <section aria-labelledby="h-edits">
   <h2 id="h-edits">Edits</h2>
-  <p class="note">Only the newest edit that is not undone can be undone. After an edit, wait until the robot
-    uploads the map again (up to two minutes) before the next one.</p>
-  <button type="button" id="undo">Undo the newest edit</button>
+  <p class="note">Only the newest edit that is not undone can be undone (button above the map). After an edit, the
+    page waits until the robot uploads the map again; the next edit is refused before that.</p>
   <ol id="edit-list" aria-label="Map edits, newest first"></ol>
 </section>
 
@@ -301,7 +312,7 @@
   <div class="row">
     <label for="map-pick">Saved map</label>
     <select id="map-pick"></select>
-    <button type="button" id="map-select">Select this map</button>
+    <button type="button" id="map-pick-btn">Select this map</button>
   </div>
   <p id="x-state" class="warn">Off: turn on the map_destructive option to use these. A backup of the map
     is taken before each one, and a vault archive can be restored.</p>

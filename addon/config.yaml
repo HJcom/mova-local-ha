@@ -1,6 +1,6 @@
 # Kept flat (one "key: value" per line, values quoted) so tests/test_addon_packaging.py can read it without a YAML library.
 name: "MOVA Local (HJ fork)"
-version: "0.3.30"
+version: "0.3.31"
 slug: "mova_local"
 description: "Local stand-in for the MOVA cloud: robot MQTT broker, uploads, real-time video hub and a setup page"
 arch:
@@ -11,7 +11,8 @@ startup: "application"
 boot: "manual"
 init: false
 ingress: true
-ingress_port: 8099
+# 0: the Supervisor picks a free port, read back at the start (#32). web_port stays the fixed local port
+ingress_port: 0
 panel_icon: "mdi:robot-vacuum"
 # PHASE2 C1: the built-in hub needs the real network; every listener binds or filters itself (C3)
 host_network: true
@@ -36,6 +37,8 @@ options:
   integration_host: ""
   tls_cert_file: ""
   tls_key_file: ""
+  api_tls_cert_file: ""
+  api_tls_key_file: ""
   device_id: ""
   device_uid: ""
   device_model: "mova.vacuum.r2582a"
@@ -82,6 +85,7 @@ options:
   hub_passthrough: ""
   hub_gateway: "off"
   hub_gateway_port: 80
+  hub_stock_licence: false
   dns: "off"
   dns_check_resolver: ""
   log_level: "info"
@@ -91,6 +95,8 @@ schema:
   integration_host: "str?"
   tls_cert_file: "str?"
   tls_key_file: "str?"
+  api_tls_cert_file: "str?"
+  api_tls_key_file: "str?"
   device_id: "str?"
   device_uid: "str?"
   device_model: "str"
@@ -137,6 +143,7 @@ schema:
   hub_passthrough: "str?"
   hub_gateway: "list(off|on|reset)"
   hub_gateway_port: "port"
+  hub_stock_licence: "bool"
   dns: "list(off|on)"
   dns_check_resolver: "str?"
   log_level: "list(debug|info|warning|error)"

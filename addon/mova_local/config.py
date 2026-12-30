@@ -36,6 +36,8 @@ class Config:
     integration_host: str = _opt("str?", "")  # "" = advertise_host; the broker host the integration is given
     tls_cert_file: str = _opt("str?", "")
     tls_key_file: str = _opt("str?", "")
+    api_tls_cert_file: str = _opt("str?", "")  # the API's own pair; both empty = the pair above
+    api_tls_key_file: str = _opt("str?", "")
     # robot and integration identity
     device_id: str = _opt("str?", "")
     device_uid: str = _opt("str?", "")
@@ -93,6 +95,7 @@ class Config:
     hub_passthrough: str = _opt("str?", "")  # PHASE2 C4: host:port for non-robot peers on 8883
     hub_gateway: str = _opt(("off", "on", "reset"), "off")  # VIDEO §5.8: the local Tencent gateway
     hub_gateway_port: int = _opt("port", 80)  # where the gateway listens; the robot always calls port 80
+    hub_stock_licence: bool = _opt("bool", False)  # #15: video with the robot's own short tx licence, no vendor_lic
     dns: str = _opt(("off", "on"), "off")  # PHASE2 D3: built-in DNS
     dns_check_resolver: str = _opt("str?", "")  # #17: the DNS server the pre-flight check asks; "" = default gateway
     # other
@@ -195,8 +198,8 @@ def robot_configs(cfg):
             device_uid=item.get("device_uid", ""), mac=item.get("mac", ""),
             photo_export_dir=f"{cfg.photo_export_dir.rstrip('/')}/{_slug(item['device_name'])}",
             robot_firmware="", album_export=False, album_iv="", camera_pin="", camera_pin_change=False,
-            camera_pin_remove=False, rt_url="", hub=False, hub_passthrough="", tx_product_key="", tx_device_name="",
-            tx_device_secret="", ledger_import_file=""))
+            camera_pin_remove=False, rt_url="", hub=False, hub_passthrough="", hub_stock_licence=False,
+            tx_product_key="", tx_device_name="", tx_device_secret="", ledger_import_file=""))
     return out
 
 
@@ -254,6 +257,8 @@ def load(path="/data/options.json") -> Config:
             errors.append(f"{name}: must be empty or an IPv4 address")
         elif name == "dns_check_resolver" and values.get(name) and not _unicast(values[name]):
             errors.append(f"{name}: must be the address of a DNS server on the LAN")  # the robot asks it
+    if bool((values.get("api_tls_cert_file") or "").strip()) != bool((values.get("api_tls_key_file") or "").strip()):
+        errors.append("api_tls_cert_file, api_tls_key_file: set both or neither")
     passthrough = values.get("hub_passthrough")
     if passthrough and not ((m := _HOST_PORT.fullmatch(passthrough)) and 1 <= int(m.group(1)) <= 65535):
         errors.append("hub_passthrough: must be empty or host:port")

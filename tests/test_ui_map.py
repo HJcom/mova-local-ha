@@ -16,7 +16,7 @@ from types import SimpleNamespace
 import pytest
 from conftest import http_request
 
-from mova_local import cruise, frames, httpd, mapedit, rooms, settings, shortcuts, web
+from mova_local import cruise, frames, httpd, mapedit, mapimg, rooms, settings, shortcuts, web
 from mova_local.frames import Frame
 from mova_local.mapvault import Vault
 from mova_local.store import Store
@@ -115,6 +115,32 @@ def test_external_url_check_catches_a_poisoned_sample():
 def test_html_references_only_its_own_assets():
     refs = re.findall(r'\b(?:src|href|action|formaction)\s*=\s*"([^"]*)"', HTML)
     assert sorted(refs) == ["map.css", "map.js"]  # relative: ingress prefixes the path
+
+
+def twice(names):
+    return sorted({n for n in names if names.count(n) > 1})
+
+
+def test_ids_and_functions_are_unique():
+    """Two controls with the id map-select and two functions doSelectMap: opening the list of saved maps selected a
+    map, and "Use this map" sent another one than the chosen one."""
+    def ids(html):
+        return re.findall(r'\bid="([^"]+)"', html)
+
+    def names(js):
+        return re.findall(r"^(?:async )?function (\w+)\(", js, re.M)
+    assert twice(ids(HTML)) == [] and twice(names(JS)) == []
+    assert twice(ids(HTML + '<button id="undo">')) == ["undo"]  # the check can fail
+    assert twice(names(JS + "\nasync function doUndo() {\n}\n")) == ["doUndo"]
+
+
+def test_click_actions_are_on_buttons_and_each_map_list_has_its_own():
+    buttons = set(re.findall(r'<button\b[^>]*\bid="([^"]+)"', HTML))
+    assert set(table_keys("CLICKS")) <= buttons  # a click action on a select runs when it is only opened
+    funcs = functions()
+    assert '"map-select-btn": doUseMap' in JS and '"map-pick-btn": doSelectMap' in JS
+    assert '"api/mapedit/map/select", {map_id: int("map-select")}' in funcs["doUseMap"]
+    assert 'int("map-pick")' in funcs["doSelectMap"] and '"api/mapedit/select"' in funcs["doSelectMap"]
 
 
 def test_no_inline_script_style_or_handlers():
@@ -401,6 +427,57 @@ def test_list_bodies_echo_kept_items_raw_in_node(tmp_path):
     assert ell == [100, 51, 100, 51] and q == [0, 1, 2, 1, 2, 3, 0, 3]
 
 
+def test_move_and_resize_a_shape_in_node(tmp_path):
+    out = run_js(tmp_path, """(() => {
+      const zone = {box: [10, 20, 30, 40], raw: [30, 40, 10, 20, 0]}, turned = {box: [10, 20, 30, 40], raw: [30, 40, 10, 20, 15]};
+      const line = {box: [0, 0, 0, 100], raw: [0, 0, 0, 100]}, marked = {box: [0, 0, 0, 100], raw: [0, 0, 0, 100, 1]}, area = {box: [0, 0, 100, 50], raw: [0, 0, 100, 0, 100, 50, 0, 50]};
+      const slanted = {box: [0, 0, 100, 60], raw: [0, 10, 100, 0, 100, 50, 0, 60]}, odd = {box: null, raw: "odd"};
+      const sent = (kind, i) => i && itemOut(kind, i);
+      const again = movedItem("no_go", movedItem("no_go", turned, null, 5, 0), null, 0, 5);
+      const lists = {no_go: [{box: [0, 0, 1000, 1000], raw: null}, {box: [400, 400, 600, 600], raw: null}, odd],
+                     walls: [{box: [0, 500, 1000, 500], raw: null}]};
+      return [sent("no_go", movedItem("no_go", zone, null, 100, -10)), sent("no_go", again),
+              sent("no_go", movedItem("no_go", zone, [2, 1], 5, 50)), sent("passable", movedItem("passable", line, null, 7, 0)),
+              sent("walls", movedItem("walls", {box: [0, 0, 100, 0], raw: null}, [0, 1], 300, 0)),
+              sent("low_lying", movedItem("low_lying", slanted, null, 1, 2)),
+              sent("low_lying", movedItem("low_lying", area, [2, 3], 10, 10)),
+              [canResize("no_go", zone), canResize("no_go", turned), canResize("low_lying", area), canResize("low_lying", slanted),
+               itemCoords("no_go", odd), itemCoords("passable", marked), typedItem("passable", {...marked}, [1, 0, 1, 9])],
+              sent("no_go", typedItem("no_go", turned, [11, 21, 31, 41])), typedItem("no_go", turned, [11, 21, 99, 99]),
+              shapeAt(lists, {x: 100, y: 100}, 50), shapeAt(lists, {x: 450, y: 450}, 10), shapeAt(lists, {x: 450, y: 480}, 50),
+              shapeAt(lists, {x: 5000, y: 0}, 50),
+              handleAt("no_go", lists.no_go[1], {x: 610, y: 610}, 50), handleAt("no_go", lists.no_go[1], {x: 500, y: 500}, 900),
+              handleAt("no_go", turned, {x: 10, y: 20}, 50), zone.raw];
+    })()""")
+    (moved, again, resized, sill, wall, slanted, area, can, typed, refused, big, small, near_line, nothing, corner, middle,
+     no_handle, untouched) = out
+    assert moved == [130, 30, 110, 10, 0]  # every value as the robot holds it, shifted
+    assert again == [35, 45, 15, 25, 15]  # moved twice: the angle stays
+    assert resized == [10, 40, 35, 70]  # dragged past the other side: corners sorted again
+    assert sill == [7, 0, 7, 100]  # the add-on takes 4 values for a new line
+    assert wall == [300, 0, 100, 0]  # a line keeps its direction
+    assert slanted == [1, 12, 101, 2, 101, 52, 1, 62] and area == [0, 0, 110, 0, 110, 60, 0, 60]
+    assert can == [True, False, True, False, None, None, None]  # a 5th value nobody can name: never moved, so never lost
+    assert typed == [31, 41, 11, 21, 15] and refused is None  # a turned zone moves, it is never resized
+    assert big == {"kind": "no_go", "n": 0} and small == {"kind": "no_go", "n": 1}
+    assert near_line == {"kind": "walls", "n": 0} and nothing is None
+    assert corner == [2, 3] and middle is None and no_handle is None
+    assert untouched == [30, 40, 10, 20, 0]
+
+
+def test_moved_shapes_are_accepted_by_the_add_on():
+    from mova_local import mapdata
+    model = mapdata.decode({"vw": {"rect": [[30, 40, 10, 20, 15]]}, "vws": {"vwsl": [[0, 0, 0, 100]]}})
+    assert mapedit.set_zones(model, {"rect": [[130, 30, 110, 10, 15]]})[0]["vw"]["rect"] == [[130, 30, 110, 10, 15]]
+    assert mapedit.set_thresholds(model, {"vwsl": [[7, 0, 7, 100]]})[0]["vws"]["vwsl"] == [[7, 0, 7, 100]]
+
+
+def test_map_edits_wait_for_the_new_map():
+    for name, body in functions().items():  # every undoable edit whose result shows on the map
+        if re.search(r'post\("api/mapedit/(?!x/|carpets/cleanset|map/re|map/ro)', body):
+            assert "sendEdit(" in body or "sendGroup(" in body, name
+
+
 def test_carpet_and_furniture_bodies_in_node(tmp_path):
     out = run_js(tmp_path, """(() => {
       const model = [{id: 0, type: 22, name: "Plants", w: 300, h: 300, x: 0, y: 0, angle: 0, edit_type: 0,
@@ -485,7 +562,83 @@ def test_provider_shape():
     assert p.configs(None) == () and p.states(None) == {}
     assert {k: cls for k, (_, cls) in p.routes.items()} == {
         ("GET", "/map"): "ingress", ("GET", "/map.css"): "ingress", ("GET", "/map.js"): "ingress",
-        ("GET", "/api/map"): "ha", ("GET", "/api/map/image"): "ha"}
+        ("GET", "/api/map"): "ha", ("GET", "/api/map/image"): "ha", ("GET", "/api/map/path"): "ha"}
+
+
+def get_path(p, query=""):
+    return asyncio.run(p.routes[("GET", "/api/map/path")][0](ctx(), SimpleNamespace(query=query), None))
+
+
+def test_api_map_path_query(tmp_path):
+    from test_forward import forward_at, frame
+    assert get_path(page.MapPage(lambda: None, lambda: None))[0] == 404  # no forward wired
+    f = forward_at(tmp_path)
+    p = page.MapPage(lambda: None, lambda: None, forward=f)
+    f._collect(frame({"tr": "S0,0L1,0L1,0"}))
+    status, body, _ = get_path(p)
+    assert status == 200 and body["n"] == 3 and len(body["points"]) == 3 and body["tracks"] == []
+    status, body, _ = get_path(p, f"since=2&id={f.path_id}")
+    assert body["from"] == 2 and body["points"] == [[2, 0, "s"]]
+    class NoRobot:  # the route answers from what the add-on holds: any use of the context (robot calls) fails
+        def __getattr__(self, name):
+            raise AssertionError(f"route used ctx.{name}")
+    assert asyncio.run(p.routes[("GET", "/api/map/path")][0](NoRobot(), SimpleNamespace(query=""), None))[0] == 200
+    for bad in ("since=-1", "since=x&id=1", "since=1e9", "since=1&id=" + "a" * 5000):  # a bad cursor: everything
+        assert get_path(p, bad)[1]["from"] == 0
+    assert get_path(p)[1]["tracks"] == [] and get_path(p, "track=17")[0] == 404  # no history wired
+
+
+def test_past_cleans_come_from_the_robots_history_maps(tmp_path):
+    """A cleaning record (4.1) names its history map (piid 9): an I-frame whose tail holds that clean's tr."""
+    from test_forward import forward_at
+    from test_gallery import frame as gframe
+    from mova_local import gallery
+    store = Store(tmp_path)
+    g = gallery.Gallery(store, lambda: None, False)
+    p = page.MapPage(lambda: None, lambda: None, forward=forward_at(tmp_path / "f"), gallery=g)
+
+    def record(t, name, minutes=30):
+        store.append_event(4, 1, [{"piid": 8, "value": t}, {"piid": 2, "value": minutes}, {"piid": 3, "value": 25},
+                                  {"piid": 13, "value": 1}, {"piid": 9, "value": name}], t=t + 60)
+
+    def upload(name, tail):
+        f = tmp_path / "uploads" / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(frames.encode(gframe(map_id=22, tail=tail)))
+    record(1700000000, "ali_dreame/hist/a")
+    upload("ali_dreame/hist/a", {"tr": "S0,0L100,0L0,100M0,200L50,0", "laser_obstacle": [[10.5, 20.5], [1, 2, 3]]})
+    record(1700001000, "ali_dreame/hist/empty", minutes=0)
+    upload("ali_dreame/hist/empty", {"tr": ""})
+    record(1700002000, "ali_dreame/hist/locked,0123abcd")
+    record(1700003000, "ali_dreame/hist/gone")
+    assert get_path(p)[1]["tracks"] == [1700001000, 1700000000]  # newest first; encrypted and missing left out
+    status, body, _ = get_path(p, "track=1700000000")
+    assert status == 200 and body["id"] == "t1700000000" and body["k"] == 1
+    assert body["points"] == [[0, 0, "S"], [100, 0], [100, 100], [0, 200, "M"], [50, 200]] and body["n"] == 5
+    assert body["obstacles"] == [[10, 20, None], [1, 2, 3]]
+    assert (body["start"], body["area"], body["minutes"], body["completed"]) == (1700000000, 25, 30, True)
+    for start, reason in ((1700001000, "no path in its history map"), (1700002000, "encrypted"),
+                          (1700003000, "not stored"), (1, "no such clean")):
+        assert get_path(p, f"track={start}") == (404, {"available": False, "reason": reason}, {})
+
+
+@pytest.mark.parametrize("tail, map_id", [({"curid": "3"}, 3), ({"curid": 5}, 5), ({"curid": 4}, 4),  # 4: no longer saved
+                                          ({"curid": 0}, None), ({}, None)])
+def test_a_past_clean_names_its_saved_map(tmp_path, tail, map_id):
+    """The history map's own header id is a session counter (1 where the saved map is 3 on a MOVA V50): never served."""
+    from test_forward import forward_at, saved_list
+    from test_gallery import frame as gframe
+    from mova_local import gallery
+    store, saved = Store(tmp_path), tmp_path / "9"
+    saved.write_bytes(saved_list(*(frames.encode(gframe(map_id=n)) for n in (3, 5)), "undecodable"))
+    (tmp_path / "uploads").mkdir()
+    (tmp_path / "uploads" / "hist").write_text(frames.encode(gframe(map_id=1, tail={"tr": "S0,0L100,0", **tail})))
+    store.append_event(4, 1, [{"piid": 8, "value": 1700000000}, {"piid": 9, "value": "hist"}], t=1700000060)
+    p = page.MapPage(lambda: saved, lambda: None, forward=forward_at(tmp_path),
+                     gallery=gallery.Gallery(store, lambda: None, False))
+    status, body, _ = get_path(p, "track=1700000000")
+    assert status == 200 and body["points"] == [[0, 0, "S"], [100, 0]]
+    assert (body["map_id"], body["saved_maps"]) == (map_id, [3, 5])
 
 
 def test_api_map_without_a_saved_map(tmp_path):
@@ -513,10 +666,59 @@ def test_api_map_geometry_of_the_selected_saved_map(tmp_path):
     room1 = next(r for r in body["rooms"] if r["id"] == 1)
     assert (room1["x0"], room1["y0"], room1["x1"], room1["y1"]) == (-100, -100, -50, -50)
     assert body["walls"] == [[0, 0, 100, 0]] and body["no_go"] == [[1, 2, 3, 4]] and body["no_mop"] == []
+    assert body["carpets_found"] == [] and body["carpet"]["runs"] == []
     assert body["robot"] == {"x": 111, "y": 222, "a": 90} and body["charger"] == {"x": 40, "y": 60, "a": 180}
     assert body["live_frame_id"] == 5
     assert body["room_types"]["4"] == "Kitchen" and "0" not in body["room_types"]
     json.dumps(body)  # plain JSON
+
+
+def test_blocked_cells_are_plan_floor_the_robot_does_not_reach():
+    from test_mapimg import GRID, LEFT, TOP, make_frame
+    rows = ["..........",
+            "...AAAAA..",
+            "...Aaaaa..",
+            "...Aa.aA..",  # a pillar inside the room
+            "...AaaaA..",
+            "...AAAAA..",
+            ".........."]
+    frame = make_frame(rows=rows, width=10, height=7)
+    built = mapimg.build(frame)
+    # the plan's wall runs 2 cells left of the reachable cells and 1 below them; the right wall is a few cm out
+    x = lambda c: LEFT + c * GRID
+    y = lambda c: TOP + c * GRID
+    corners = [(x(1), y(1)), (x(8) + 10, y(1)), (x(8) + 10, y(7)), (x(1), y(7))]
+    walls = [{"x0": a[0], "y0": a[1], "x1": b[0], "y1": b[1]} for a, b in zip(corners, corners[1:] + corners[:1])]
+    b = page.blocked(built, {"rooms": [{"id": 4, "walls": walls}]})
+    assert (b["grid"], b["left"], b["top"]) == (GRID, LEFT, TOP)
+    assert b["runs"] == [[1, 1, 3], [2, 1, 3], [3, 1, 3], [3, 5, 6], [4, 1, 3], [5, 1, 3], [6, 1, 8]]
+    assert page.blocked(built, None) is None
+
+
+def test_a_c_tail_with_borders_in_bit_7_reads_as_a():
+    """observed on a MOVA S70: a saved map whose tail picks C but whose bit 7 traces the room outlines (layout A)."""
+    from test_mapimg import ROWS, encode_cell, make_frame
+    patch = {(2, 2), (3, 2)}
+    px = bytes(encode_cell(ch, "A", carpet=(x, y) in patch) for y, row in enumerate(ROWS) for x, ch in enumerate(row))
+    frame = make_frame("A", tail={"saveMapId": 1}, px=px)
+    assert mapimg.layout_for({"saveMapId": 1}) == "C" and mapimg.layout_for({"saveMapId": 1}, frame) == "A"
+    built = mapimg.build(frame)
+    assert built.layout == "A" and page.cell_runs(built, mapimg.carpet_cells(frame, "A"))["runs"] == [[2, 2, 4]]
+    c = make_frame("C")  # a real C map (borders in bits 5-6, carpet in bit 7) stays C
+    assert mapimg.layout_for({"saveMapId": 1}, c) == "C"
+
+
+@pytest.mark.parametrize("layout", ["A", "B", "C"])
+def test_carpet_cells_of_each_layout(layout):
+    from test_mapimg import ROWS, encode_cell, make_frame
+    patch = {(2, 1), (3, 1), (2, 2), (3, 2)}  # inside room A
+    px = bytes(encode_cell(ch, layout, carpet=(x, y) in patch) for y, row in enumerate(ROWS) for x, ch in enumerate(row))
+    frame = make_frame(layout, px=px)
+    built = mapimg.build(frame, layout)
+    assert page.cell_runs(built, mapimg.carpet_cells(frame, layout))["runs"] == [[1, 2, 4], [2, 2, 4]]
+    assert mapimg.carpet_cells(make_frame(layout, px=bytes(encode_cell(ch, layout) for row in ROWS for ch in row)),
+                               layout).count(1) == 0
+    assert 1 not in bytes(mapimg._carpet(p, layout) for p in (0, encode_cell("#", layout)))  # outside, wall: no carpet
 
 
 def test_api_map_on_the_dock_shows_the_robot_on_the_charger(tmp_path):
@@ -533,6 +735,24 @@ def test_api_map_with_no_selected_map_and_bad_file(tmp_path):
     f.write_text("not json")
     _, body, _ = get_map(page.MapPage(lambda: f, lambda: None))
     assert body["map"] is False
+
+
+def test_api_map_says_why_a_saved_map_cannot_be_read_and_logs_it_once(tmp_path, monkeypatch, caplog):
+    def broken(frame):
+        raise AttributeError("'list' object has no attribute 'get'")
+    f = saved_file(tmp_path)
+    p = page.MapPage(lambda: f, lambda: None)
+    before = get_map(p)[1]["version"]
+    monkeypatch.setattr(page.mapdata, "from_frame", broken)
+    f.write_text(f.read_text() + " ")  # the robot uploads /9 again
+    for _ in range(2):
+        body = get_map(p)[1]
+        assert body["map"] is False and "cannot be read (AttributeError)" in body["reason"]  # not "no saved map yet" (#49)
+    assert len([r for r in caplog.records if r.exc_info]) == 1
+    assert body["version"] not in (None, before)  # the page sees that a new upload landed
+    f.unlink()
+    body = get_map(p)[1]
+    assert "no saved map list yet" in body["reason"] and body["version"] is None
 
 
 def test_image_is_the_png_of_the_same_build(tmp_path):

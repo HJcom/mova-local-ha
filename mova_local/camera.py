@@ -27,6 +27,7 @@ import os
 import re
 import secrets
 import time
+from datetime import datetime
 from urllib.parse import urlsplit
 
 from . import guard, httpd, replies
@@ -71,12 +72,28 @@ RT_READ_TIMEOUT = 20.0
 # request. RT_ATTEMPTS bounds pulls that fail at once.
 RT_ATTEMPTS = 30
 RT_TOTAL = 27.0
-RT_HINTS = {502: " (the robot sends no live video during Do Not Disturb)",  # live 06/12
+# live 14/12 (V50): out of Do Not Disturb the robot's video service can also stay silent for over 27 s after a
+# monitor start, so the Do Not Disturb hint goes only with a period covering now (takephoto.dnd_active)
+RT_HINTS = {502: " (the robot's video service did not answer in time: try again)",
             # live 14/12 (V50): after an add-on restart the robot's video service registers 3 to 6 minutes later
             503: " (the robot's video service has not registered with the add-on yet: this takes a few minutes after"
                  " an add-on restart)",
             504: " (the robot's video service is reconnecting, as after an add-on restart: try again in a minute"
                  " or two)"}
+DND_HINT = " (the robot sends no live video during Do Not Disturb, which is on now)"  # live 06/12
+# live 14/12 (V50): for 50 min after a reconnect of its video service, nearly every start took 12-28 s or failed, on
+# every monitor; an add-on restart cleared it at once. Good runs start within ~8 s, with a lone 16-17 s right after a
+# reconnect. So, after HEAL_RUN slow or failed starts in a row (spread over HEAL_SPAN: two viewers of one start count
+# it twice) ending on a failure, the add-on asks the Supervisor for a restart: at most one per HEAL_GAP and HEAL_DAY
+# per 24 h, kept in HEAL_FILE as a restart forgets memory. Not counted: the first HEAL_GRACE after start (VIDEO §5.7),
+# Do Not Disturb, a video service seen reconnecting (504), a robot not reached.
+HEAL_SLOW = 12.0
+HEAL_RUN = 3
+HEAL_SPAN = 60.0
+HEAL_GRACE = 300.0
+HEAL_GAP, HEAL_DAY = 1800.0, 3
+HEAL_FILE = "video_heal.json"
+HEAL_DELAY = 1.0  # s: the start's 502 reaches the client before the add-on goes
 RT_LAST_READ = 2.0  # a pull's hub read ends by RT_TOTAL + RT_LAST_READ: answer or give-up (~1 s) fits, start < 30 s
 # PLAN3 B1: {code, fail, pin_check}; while it holds, no PIN verify is sent. PIN-equivalent (pin_check falls to 10^4
 # guesses for a 4-digit PIN), so it is written 0600 like setup.json (Store.write_atomic).
@@ -223,6 +240,10 @@ class Camera:
         self._changing = False  # a PIN change is in flight: no verify, clip or viewer may start (PLAN3 §2)
         self._last_change = None  # monotonic start of the last PIN change or removal attempt
         self.armed = None  # the last 1104 value the robot answered in this run (None: none sent)
+        self.heal = None  # async callable that restarts the add-on (HEAL_*); None: no self-heal
+        self._born = clock()
+        self._bad = []  # monotonic times of the slow or failed starts in a row
+        self._heal_task = None
 
     @property
     def running(self):
@@ -644,6 +665,7 @@ class Camera:
         except CALL_ERRORS as e:
             log.warning("clip interupt failed: %s", type(e).__name__)
             return
+        log.debug("clip interupt answered code %.16r, shape %s", _code(result), _shape(result))
         if _code(result) != 0:  # inferred: logged only; the upload's own code decides whether the clip is good
             log.warning("clip interupt answered code %.16r", _code(result))
         self._open, self._ended = None, self._clock()
@@ -781,6 +803,53 @@ class Camera:
             raise
         return status, reader, writer
 
+    def _dnd_now(self):
+        """True when a Do Not Disturb period the robot reported covers the add-on's local time now."""
+        from .takephoto import dnd_active  # here: takephoto imports this module
+        return dnd_active(getattr(self.robot, "cache", {}), datetime.fromtimestamp(self._wall())) is True
+
+    def _judge(self, bad, failed=False):
+        """Count one start for the self-heal (HEAL_*): bad = slow or failed, failed = it gave no video.
+        True when the add-on should restart now; the restart is then on record in HEAL_FILE."""
+        now = self._clock()
+        # tx_channel: seen on a V50 only, and a Dreame start includes up to XP2P_WAIT, so HEAL_SLOW does not fit it
+        if self.heal is None or self.tx_channel or now - self._born < HEAL_GRACE or self._dnd_now():
+            return False
+        if not bad:
+            self._bad.clear()
+            return False
+        self._bad = [t for t in self._bad if now - t < HEAL_GAP] + [now]  # a run older than HEAL_GAP is over
+        # from the run's first start: a failed start lasts RT_TOTAL, so retries come ~28 s apart
+        if not failed or self.viewers or len(self._bad) < HEAL_RUN or now - self._bad[0] < HEAL_SPAN:
+            return False
+        run, wall = len(self._bad), self._wall()
+        self._bad.clear()
+        try:
+            data = self.store.read_json(HEAL_FILE)
+            past = data.get("at") if isinstance(data, dict) else None
+            # a future entry (the wall clock went back) still counts, for a day at most
+            past = [t for t in past if isinstance(t, (int, float)) and abs(wall - t) < 86400] \
+                if isinstance(past, list) else []
+            if (past and wall - max(past) < HEAL_GAP) or len(past) >= HEAL_DAY:
+                log.warning("real-time video: %d slow or failed starts in a row; no add-on restart (%d in the last"
+                            " 24 h)", run, len(past))
+                return False
+            self.store.write_atomic(HEAL_FILE, json.dumps({"at": past + [wall]}).encode())
+        except (OSError, OverflowError, ValueError) as e:  # never in the way of the start's own cleanup
+            log.warning("real-time video: no add-on restart, its record failed: %s", type(e).__name__)
+            return False
+        log.warning("real-time video: %d slow or failed starts in a row; restarting the add-on to clear the"
+                    " robot's video service (VIDEO §5.7)", run)
+        return True
+
+    def _count(self, bad, failed=False):
+        if self._judge(bad, failed):
+            self._heal_task = asyncio.get_running_loop().create_task(self._restart())
+
+    async def _restart(self):
+        await asyncio.sleep(HEAL_DELAY)
+        await self.heal()
+
     async def _rt_response(self, gone=None):
         """gone: a future done when the client has left (httpd Request.gone); the start then stops after the pull
         under way, so that a client that gave up does not keep the robot's video for the rest of the start."""
@@ -815,6 +884,8 @@ class Camera:
                     await close()
                     if isinstance(e, TimeoutError) and read_timeout < RT_READ_TIMEOUT:
                         log.info("real-time video: no video within %.0f s (%d pulls)", RT_TOTAL, attempt + 1)
+                        if not unreachable:
+                            self._count(True, failed=True)
                         # a 504 costs a 15 s handshake, so the pull after it runs out of time: still name the cause
                         return 502, {"error": "no video in time" + (RT_HINTS[504] if unreachable else "")}, {}
                     log.warning("hub not reachable: %s", e or type(e).__name__)
@@ -841,10 +912,16 @@ class Camera:
         except BaseException:  # live 06/12: a caller's timeout cancelled this wait and the viewer was never released
             await close()
             raise
+        if status == 200 and not unreachable:
+            self._count(self._clock() - started > HEAL_SLOW)
         if status != 200:
             writer.close()
             await close()
+            if status == 502 and not unreachable:
+                self._count(True, failed=True)  # after close(): this start's own viewer is gone
             hint = RT_HINTS.get(504 if unreachable else status, "")
+            if status == 502 and not unreachable and self._dnd_now():
+                hint = DND_HINT
             return 502, {"error": f"hub answered {status}{hint}"}, {}
 
         async def read():
@@ -932,6 +1009,7 @@ class Camera:
         await self.unlock(session)  # §4.1: without it, clips after the first came back -2
         self._open = name
         result = await self._clip_op("start", name, session)
+        log.debug("clip start answered code %.16r, shape %s", _code(result), _shape(result))
         if _code(result) != 0:  # inferred: VIDEO only says this of the 4/6; a refused start makes no clip either
             raise ClipFailed(f"aiReport start answered code {_code(result)!r:.16}")
         await asyncio.sleep(CLIP_S)
@@ -944,6 +1022,7 @@ class Camera:
         value = json.dumps({"name": path, "object": obj, "pwd": ""}, separators=(",", ":"))
         result = await self.robot.call("action", {"siid": 4, "aiid": 6, "in": [{"piid": 10, "value": value}]},
                                        CALL_TIMEOUT)
+        log.debug("clip upload request answered code %.16r, shape %s", _code(result), _shape(result))
         if _code(result) != 0:
             raise ClipFailed(f"upload request answered code {_code(result)!r:.16}")
         upload = await self._wait_upload(obj)

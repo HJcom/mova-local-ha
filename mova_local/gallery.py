@@ -1,6 +1,6 @@
 """Gallery (PHASE2 §A6, §E F7): obstacle photos, saved maps, Wi-Fi map, recovery maps and history maps.
 
-One provider, routes only (peer class "ha"); no entities. Pictures come from stored uploads; the only robot calls are
+One provider: routes (peer class "ha") and the sensor `obstacles`. Pictures come from stored uploads; the only robot calls are
 one 4/6 per obstacle photo (photos.py: guard ledger R2/R3, never twice) and action 6/4 on request (Wi-Fi map).
 A picture that cannot be shown is a 404 JSON {"available": false, "reason": ...}, never a broken image.
 
@@ -20,6 +20,7 @@ Object names (6.9, `rismobj`, 4.1 piid 9) are robot data: they reach the disk on
 exact lookup, and never appear in the index or a log line (they carry the DID, R6).
 """
 import json
+import logging
 import re
 import urllib.parse
 
@@ -55,6 +56,10 @@ def _int_arg(req, name):
 
 
 # ---------- pure helpers ----------
+
+log = logging.getLogger(__name__)
+OBSTACLES_FILE = "obstacles.json"  # the last list, for the sensor after a restart
+
 
 def obstacle_list(model):
     """Index entries of the live map's obstacles (mapdata Model), or None when the model has none. No file names."""
@@ -132,15 +137,16 @@ def wifi_from_saved(saved_map):
 
 
 def history_list(events):
-    """[(time, object or None, reason or None)] from stored 4.1 events, newest first."""
+    """[(time, object or None, reason or None, {piid: value})] from stored 4.1 events, newest first."""
     out = []
     for ev in events:
         args = ev.get("arguments") if isinstance(ev, dict) else None
-        name = next((a.get("value") for a in args if isinstance(a, dict) and a.get("piid") == HISTORY_FILE), None) \
-            if isinstance(args, list) else None
+        args = {a["piid"]: a.get("value") for a in args
+                if isinstance(a, dict) and type(a.get("piid")) is int} if isinstance(args, list) else {}
+        name = args.get(HISTORY_FILE)
         if isinstance(name, str) and len(name) > 1:
             obj, _, key = name.partition(",")
-            out.append((ev.get("t"), None if key else obj, "encrypted" if key else None))
+            out.append((ev.get("t"), None if key else obj, "encrypted" if key else None, args))
     return out[:HISTORY_MAX]
 
 
@@ -166,6 +172,7 @@ class Gallery:
     def __init__(self, store, saved_map_file, request_photos=True):
         self.store, self.saved_map_file, self.request_photos = store, saved_map_file, request_photos
         self._photos = None
+        self._obstacles = self._read_obstacles()
         self.routes = {
             ("GET", "/api/gallery"): (self._index, "ha"),
             ("GET", "/api/gallery/obstacle"): (self._obstacle, "ha"),
@@ -186,12 +193,36 @@ class Gallery:
         return self._photos
 
     def configs(self, ctx):
-        return ()  # shortcut: no camera entities (states() may not read files); add them if HA cards need them
+        # shortcut: no camera entities (states() may not read files); add them if HA cards need them
+        if self._current_obstacles(ctx) is not None:
+            yield "sensor", "obstacles", {"name": "Obstacles", "icon": "mdi:map-marker-alert"}
+
+    def _read_obstacles(self):
+        try:
+            obs = json.loads((self.store.root / OBSTACLES_FILE).read_bytes())
+        except (OSError, ValueError):
+            return None
+        return obs if isinstance(obs, list) else None
+
+    def _current_obstacles(self, ctx):
+        """The live map's list, else the last one: a docked robot sends no live map, so without the file the sensor
+        would be removed from Home Assistant at each restart of the add-on."""
+        obs = obstacle_list(ctx.map)
+        if obs is not None and obs != self._obstacles:
+            self._obstacles = obs
+            try:
+                self.store.write_atomic(OBSTACLES_FILE, json.dumps(obs).encode())
+            except OSError as e:
+                log.warning("obstacles not saved: %s", type(e).__name__)
+        return self._obstacles
 
     # shortcut: every picture is rendered again on each GET (no PNG cache); add one keyed by file stat if slow
 
     def states(self, ctx):
-        return {}
+        """The live map's obstacles, as in GET /api/gallery (#21). A sensor of its own: the camera's attributes are
+        near Home Assistant's 16 kB recorder limit already."""
+        obs = self._current_obstacles(ctx)
+        return {} if obs is None else {"obstacles": (str(len(obs)), {"obstacles": obs}, True)}
 
     # ---- stored files ----
 
@@ -245,8 +276,22 @@ class Gallery:
         return history_list(self.store.read_events(siid=HISTORY_EVENT[0], eiid=HISTORY_EVENT[1]))
 
     def _history_frame(self, item):
-        _t, obj, reason = item
+        obj, reason = item[1], item[2]
         return (None, reason) if reason else self._stored_frame(obj)
+
+    def history(self):
+        """The history maps for GET /api/map/path: [(start, item, stored)], newest first. start: the record's start
+        time (piid 8), else the event's time; item: a _history() entry for _history_frame; stored: not encrypted and
+        its upload is on disk (not decoded here: that waits for the request)."""
+        out = []
+        for item in self._history():
+            try:
+                path = self.store.resolve_upload(item[1].lstrip("/")) if item[1] else None
+                stored = path is not None and path.is_file() and not path.name.endswith(".part")
+            except (ValueError, OSError):
+                stored = False
+            out.append((item[3][8] if type(item[3].get(8)) is int else item[0], item, stored))
+        return out
 
     def _path_for(self, t, within=1200):
         """Text of the archived run path closest to record time `t` (seconds), or None. Fork."""

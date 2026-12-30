@@ -28,7 +28,7 @@ The add-on is the main way to run MOVA Local. If your Home Assistant has no Supe
    sudo chown -R root:root data ssl
    ```
    With `dns` off you can run it as your own user instead: add `user: "1000:1000"` (your uid and gid) to `compose.yaml` and skip the `chown`.
-4. Set up DNS and the internet block for the robot as in [addon/README.md](../addon/README.md). On Dreame the name is `10000.mt.<region>.iot.dreame.tech`.
+4. Set up DNS and the internet block for the robot as in [addon/README.md](../addon/README.md). On Dreame the names end in `.iot.dreame.tech` instead of `.iot.mova-tech.com`, and the robot's is `10000.mt.<region>.iot.dreame.tech`.
 5. Start it with `docker compose up -d --build`, then follow `docker logs -f mova-local`. The robot is connected when you see `robot online`.
 
 The container uses the host's network, because the robot connects to this host's broker port. [`compose.yaml`](../docker/compose.yaml) runs it with a read-only file system, no Linux capabilities except binding port 53 (only needed with `dns` on), and `no-new-privileges`. The ports are the same as for the add-on (listed in addon/README.md under "Stopped by default").

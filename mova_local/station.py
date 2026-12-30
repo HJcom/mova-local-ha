@@ -272,6 +272,9 @@ class Station:
                 yield "sensor", left, {"name": name, "unit_of_measurement": "%", "icon": "mdi:wrench-clock"}
                 yield "sensor", hours, {"name": f"{name} Time Left", "unit_of_measurement": "h",
                                         "device_class": "duration"}
+        if "scale_inhibitor" in counted:  # its percent is discovery.py's Antiscalant (#81)
+            yield "sensor", "scale_inhibitor_time_left", {
+                "name": "Antiscalant Time Left", "unit_of_measurement": "h", "device_class": "duration"}
         if any(ent.num(c, left) is not None for _, left, _ in PARTS.values()):
             yield "binary_sensor", "maintenance", {"name": "Maintenance", "device_class": "problem",
                                                    "entity_category": "diagnostic"}
@@ -306,6 +309,8 @@ class Station:
             for suffix, key in zip(SENSOR_NAMES[part], PARTS[part][1:]):
                 value = ent.num(c, key)
                 out[suffix] = (None if value is None else str(value), None, True)
+        hours = ent.num(c, PARTS["scale_inhibitor"][2])
+        out["scale_inhibitor_time_left"] = (None if hours is None else str(hours), None, True)
         self._tracked |= counted_parts(c)
         if self._store is not None and not self._tracked <= self._saved:
             try:

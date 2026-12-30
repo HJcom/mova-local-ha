@@ -465,7 +465,7 @@ def test_a_failed_poll_that_keeps_failing_backs_off_to_the_safety_tick(tls_files
 
     async def go():
         b = Broker(DID)
-        robot = Robot(b, Guard(Store(tmp_path)), CFG_ALL, clock=lambda: NOW, poll_delay=0)
+        robot = Robot(b, Guard(Store(tmp_path)), CFG_ALL, clock=lambda: NOW, poll_delay=0.1)  # the client subscribes first
         monkeypatch.setattr(r, "SAFETY_IDLE", 0.8)
         monkeypatch.setattr(r, "SAFETY_BUSY", 0.8)
         monkeypatch.setattr(r, "POLL_RETRY", 0.2)

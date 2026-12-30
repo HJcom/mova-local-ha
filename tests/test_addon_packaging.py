@@ -78,7 +78,7 @@ def test_optional_strings_are_never_url():
 def test_ports_robot_api_upload_only_and_web_is_ingress():
     blocks = _blocks()
     d = {f.name: f.default for f in FIELDS}
-    assert blocks["ingress"] is True and blocks["ingress_port"] == d["web_port"] == 8099
+    assert blocks["ingress"] is True and blocks["ingress_port"] == 0 and d["web_port"] == 8099  # #32
     if "ports" in blocks:  # bridged network (before slice W); on the host network the map goes (C3), see test_w_no_port_map
         expected = {f"{d[n]}/tcp": d[n] for n in ("broker_port", "api_port", "upload_http_port")}
         assert blocks["ports"] == expected  # container port = host port (R11), 19974 included

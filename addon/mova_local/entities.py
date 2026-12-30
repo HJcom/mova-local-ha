@@ -463,12 +463,15 @@ ROUTE_WRITE = {"quick": int(t.CleaningRoute.QUICK), "standard": int(t.CleaningRo
 # #29: on the V50 Ultra (fw 4.3.9) the vendor app offers all four routes in every cleaning mode. Other models keep
 # Tasshack's two until a user confirms the same there.
 FOUR_ROUTES = ("quick", "standard", "intensive", "deep")
-FOUR_ROUTE_MODELS = {"mova.vacuum.r2582a", "dreame.vacuum.r2473"}
+FOUR_ROUTE_MODELS = {"mova.vacuum.r2582a"}
+# The vendor app offers all four in Mopping and Mopping after sweeping only, quick and standard in the other modes:
+# Dreame L50 Pro Ultra (fw 4.3.9_1911), MOVA E40 Ultra and E30 Ultra (#29), Dreame X40 Master (#52).
+MOP_ROUTE_MODELS = {"dreame.vacuum.r9445a", "mova.vacuum.r9504a", "mova.vacuum.r2427a", "dreame.vacuum.r2473"}
 
 
 def select_options(suffix, model=None):
     """The options of a select on this robot model."""
-    if suffix == "cleaning_route" and model in FOUR_ROUTE_MODELS:
+    if suffix == "cleaning_route" and model in FOUR_ROUTE_MODELS | MOP_ROUTE_MODELS:
         return FOUR_ROUTES
     return SELECTS[suffix][1]
 
@@ -511,6 +514,8 @@ def select(c, suffix, model=None):
             key = t.CLEANING_ROUTE_NAMES.get(value)
         elif value in (2, 3) and mode(c) in ("sweeping", "sweeping_and_mopping"):
             key = "standard"  # [Tasshack: cleaning_route]
+        elif model in MOP_ROUTE_MODELS:
+            key = t.CLEANING_ROUTE_NAMES.get(value)
     elif suffix == "mop_temperature":
         value = num(c, (28, 46))
         key = t.MOP_TEMPERATURE_NAMES.get(value)
@@ -553,6 +558,9 @@ def select_write(c, suffix, option, model=None):
     if suffix == "cleangenius":
         return (4, 50), json.dumps({"k": SMART_HOST, "v": SELECTS[suffix][1].index(option)}, separators=(",", ":"))
     if suffix == "cleaning_route":
+        if model in MOP_ROUTE_MODELS and option in ("intensive", "deep") and mode(c) not in (
+                "mopping", "mopping_after_sweeping"):
+            return None
         return (4, 50), json.dumps({"k": CLEAN_ROUTE, "v": ROUTE_WRITE[option]}, separators=(",", ":"))
     if suffix == "cleaning_mode":
         group = num(c, (4, 23))

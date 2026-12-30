@@ -23,9 +23,12 @@ Point these names at your Home Assistant host's IP address (`<HA_IP>`) in your l
 
 - `<SHARD>.mt.<REGION>.iot.mova-tech.com` (robot MQTT, port 19974)
 - `<REGION>.iot.mova-tech.com` (integration API, port 13267; only with `integration_api` on)
+- `app.mt.<REGION>.iot.mova-tech.com` (integration MQTT, port 19974; only with `integration_api` on, needed by Tasshack v2.0.4 and later)
 - for real-time video: the names in VIDEO.md §5.3 (the SDK's MQTT name holds your `tx_product_key` in lower case, three STUN names, one gateway name)
 
 Then make the robot use that DNS server (a router or DHCP setting). With `dns: on` the add-on answers these names itself on `<HA_IP>` port 53 (UDP) and refuses every other name; send only the robot, or only these names, to it. It is not a resolver for the house.
+
+Tasshack v2.0.5 and later look up `app.mt.<REGION>.iot.mova-tech.com` over Alibaba's HTTP DNS (`https://223.6.6.6/resolve`) before your DNS, and connect to the real broker when that lookup answers. Reject (not drop) TCP 443 from the Home Assistant host to `223.6.6.6` and `223.5.5.5` in your router: the lookup then fails at once and the integration uses your DNS. A drop works too, but adds a 3 s timeout to every connect. Without the rule the integration stays at "device unavailable" while its API calls still reach the add-on, and the add-on logs no CONNECT from it.
 
 Do not rewrite `*.dreame.tech`. Other Dreame devices in the house may still need the real Dreame cloud. To go back to the vendor cloud (firmware update, re-pairing), turn the overrides off and power-cycle the robot.
 
@@ -41,8 +44,9 @@ A Dreame r9419h was also seen asking `114.114.114.114` directly when the router 
 
 - `advertise_host`: the IP address of your Home Assistant host (`<HA_IP>`), as the robot sees it. Empty = the host's primary address, shown on the setup page.
 - `bind_host`: leave empty on Home Assistant OS. Set `0.0.0.0` when the robot reaches Home Assistant through a port forward, so `advertise_host` is not an address of this host. With the built-in hub, set this host's own address instead of `0.0.0.0` (see `hub_gateway_port` for the gateway). `0.0.0.0` opens the uploads and API ports on every interface of the host, and neither asks for a password: set `device_ip` so uploads come only from the robot, and block those ports on networks the robot is not on.
-- `integration_host`: leave empty unless Home Assistant cannot reach `advertise_host`, as with a port forward that only the robot passes through. It is the broker address the Tasshack integration is given, and the address its API name resolves to; empty = `advertise_host`.
+- `integration_host`: leave empty unless Home Assistant cannot reach `advertise_host`, as with a port forward that only the robot passes through. It is the address the integration's API and MQTT names resolve to with the built-in DNS and in the setup check, and the broker host in the device record (Tasshack v2.0.4 and later only take the port from it); empty = `advertise_host`.
 - `tls_cert_file`, `tls_key_file`: see above.
+- `api_tls_cert_file`, `api_tls_key_file`: a second pair, only for the integration API on 13267. With one from your own certificate authority, Tasshack needs no `private_ca` patch; `docs/HA-INTEGRATION.md` §9.1 has the steps. Leave both empty to use the robot's pair there too.
 - `device_id`: the robot's DID. If you leave it empty, the add-on learns it the first time the robot connects and keeps it.
 - `vendor`: the cloud the robot was paired with, `mova` (default) or `dreame`. A Dreame robot also needs `broker_port` 19973 and its own `device_model` and `device_name`.
 - `ha_url`, `ha_token`: leave empty in the add-on. They are for plain Docker without the Supervisor ([docs/DOCKER.md](../docs/DOCKER.md)).
@@ -52,6 +56,7 @@ A Dreame r9419h was also seen asking `114.114.114.114` directly when the router 
 - `mqtt_host`, `mqtt_port`, `mqtt_username`, `mqtt_password`: Home Assistant's MQTT broker, where the entities are published. Leave `mqtt_host` empty to use the Mosquitto broker add-on: the add-on asks the Supervisor for it at start. With no broker the add-on publishes no entities.
 - `hub_gateway`: `on` makes the hub answer the robot's Tencent gateway calls (port 80), for robots that won't start video without them, such as the Dreame X50 Ultra EU. The robot saves this setting. Before you uninstall the add-on, change the hub's IP or take the robot back to the vendor cloud, set `reset` (or `off`) and let the robot connect once. `off` (the default) is all the MOVA V50 needs.
 - `hub_gateway_port`: leave at 80, unless the robot reaches the hub through a port forward and port 80 is taken on this host: forward port 80 to this port. The add-on cannot check the forward, so it logs a reminder at every start.
+- `hub_stock_licence`: off by default. For robots that already run a `tx` licence whose secret is shorter than 16 bytes, so the licence backup is refused (`R4: deviceSecret is not strict base64 of at least 16 bytes`). Turn it on, restart, press the licence backup button on the setup page and restart again: the hub then uses the robot's own licence. Nothing is sent to the robot and no backup is made. While it is on, generate, switch and rollback are refused.
 - `dns_check_resolver`: leave empty if your router answers DNS. If AdGuard Home or Pi-hole on another host holds the rewrites for the robot, set its IPv4 address so the setup check asks it instead of the router.
 - `hub`: run the real-time video hub inside the add-on (needs `tx_product_key`, `tx_device_name`, `tx_device_secret` and `camera_pin`). `rt_url` can then stay empty. The robot sends no real-time video while Do Not Disturb is on, and after a restart of this add-on video comes back in two to six minutes.
 - `map_destructive`: off by default. It turns on map merge, split, delete, restore and remapping on the map page. Each one takes a backup of the map first. Restore, merge, split, remapping (with multi-floor on) and map delete were tested on a real robot. Write down the per-room settings and the cleaning order first: they were cleared once during these tests and had to be set again.
@@ -75,7 +80,7 @@ Version 0.3.0 added the other map edits (thresholds, curtains, low-lying areas, 
 
 The add-on does not start on boot. Once it runs, the robot talks to it instead of the vendor cloud, so start it yourself when you are ready.
 
-The add-on uses the host's network. These ports must be free on the host: 19974 and 19980 (TCP), 8099 (TCP, the page, loopback and the Supervisor network only), 13267 (TCP) with `integration_api` on, 8883 (TCP), 20002 (UDP) and 18080 (TCP, loopback) with `hub` on, 80 (TCP, or `hub_gateway_port`) with `hub_gateway` on or reset, and 53 (UDP) with `dns` on. If another add-on uses 8883, move its host port and set `hub_passthrough` to `host:port` so its clients still reach it.
+The add-on uses the host's network. These ports must be free on the host: 19974 and 19980 (TCP), 8099 (TCP, camera streams and local requests, loopback and the Supervisor network only), 13267 (TCP) with `integration_api` on, 8883 (TCP), 20002 (UDP) and 18080 (TCP, loopback) with `hub` on, 80 (TCP, or `hub_gateway_port`) with `hub_gateway` on or reset, and 53 (UDP) with `dns` on. If another add-on uses 8883, move its host port and set `hub_passthrough` to `host:port` so its clients still reach it. The page in Home Assistant uses a free port that the Supervisor picks; if 8099 is taken, change `web_port`.
 
 ## Voice packs (optional)
 
