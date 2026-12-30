@@ -6,7 +6,7 @@ Earlier versions, from 0.1.6 (public on 5 December 2026), are in the git history
 
 The map editor can move and resize zones, walls and other shapes already on the map. Changes wait on the page until you press one button that sends them all. The page also shows the real error when it cannot read the saved maps ([#49](https://github.com/JustAnotherPU/mova-local-ha/issues/49)). A furniture item can get another width and depth, from half to twice its normal size ([#81](https://github.com/JustAnotherPU/mova-local-ha/issues/81)).
 
-The map shows the robot's path and obstacles while it cleans, and you can open past cleans. Thanks to @PetervdPerk ([PR #60](https://github.com/JustAnotherPU/mova-local-ha/pull/60), [#54](https://github.com/JustAnotherPU/mova-local-ha/issues/54)).
+The dashboard card draws the robot's path and obstacles while it cleans, and can show past cleans. Thanks to @PetervdPerk ([PR #60](https://github.com/JustAnotherPU/mova-local-ha/pull/60), [#54](https://github.com/JustAnotherPU/mova-local-ha/issues/54)).
 
 New entities:
 
@@ -22,7 +22,7 @@ Real-time video can use the robot's own `tx` licence when its secret is too shor
 
 The integration API can have its own certificate (`api_tls_cert_file`, `api_tls_key_file`), so the Tasshack integration needs no TLS patch after an update. Thanks to @TheEvilCoder42 ([PR #80](https://github.com/JustAnotherPU/mova-local-ha/pull/80), [#42](https://github.com/JustAnotherPU/mova-local-ha/issues/42)).
 
-The add-on's page in Home Assistant no longer depends on port 8099: the Supervisor picks a free port ([#32](https://github.com/JustAnotherPU/mova-local-ha/issues/32)). `web_port` is still 8099 for camera streams and local requests.
+The add-on's page in Home Assistant no longer depends on port 8099: the Supervisor picks a free port ([#32](https://github.com/JustAnotherPU/mova-local-ha/issues/32)). `web_port` is still 8099 for camera streams and local requests; if another add-on uses 8099, change it and the page keeps working.
 
 Merged earlier and released now, with thanks to the authors:
 
