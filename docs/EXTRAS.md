@@ -255,7 +255,7 @@ Creates a whole-house, rooms, zones, shortcut or CleanGenius schedule, or replac
 - Encoding (phase 3, from the vendor app, report tasks.md):
   - `shortcut`: mop = shortcut id << 8, area `0`.
   - `cleangenius`: mop = `smart_clean_mode` | (8 + `turbidity`) << 4 (turbidity 1 gives 9, 2 gives 10), area `0` or the room ids as a comma list.
-- Map-id rule: `rooms`, `shortcut` and `cleangenius` entries carry the selected map's id (the `selected` entry of the last saved-map upload `/9`). While no selected map is known they answer 409 and nothing is sent. `house` and `zones` entries keep map id `0`, as before. For CleanGenius with empty `room_ids`, this writer uses the selected map id. MOVAhome used map id `0` on the V50 Ultra in #65.
+- Map-id rule: `rooms`, `shortcut` and `cleangenius` entries carry the selected map's id (the `selected` entry of the last saved-map upload `/9`). While no selected map is known they answer 409 and nothing is sent. New `house` entries and all `zones` entries get map id `0`; a replaced `house` entry keeps its own. Replacing a `rooms`, `shortcut` or `cleangenius` entry made on another map answers 409. For CleanGenius with empty `room_ids`, this writer uses the selected map id. MOVAhome used map id `0` on the V50 Ultra in #65.
 - With `id`: refuse with 409 unless the existing entry decodes as the same kind (`whole-house`, `rooms`, `zones`, `quick` for `shortcut`, `cleangenius`) and its enable field is not `3`. A replace never changes the kind of an entry [inferred].
 - Without `id`: refuse with 409 when 10 entries already exist. The new id = the highest existing id + 1, or 1 [observed].
 - Robot: `set_properties` 8.2 with the encoded entry (§3.4), in the write form of §3.5 [observed for `single`].
