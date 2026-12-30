@@ -160,11 +160,12 @@ def _head(id, time, days, enabled, map_id=0):
     return f"{id}-{int(enabled)}-{time}-{week}-{int(bool(days))}-{map_id}"
 
 
-def encode(id, time, days, enabled, suction, route, water, clean_type, times, mop_effect=3, mop_temp=0):
+def encode(id, time, days, enabled, suction, route, water, clean_type, times, mop_effect=3, mop_temp=0,
+           map_id=0):
     """A whole-house entry (EXTRAS §3.4); a new entry gets mop effect 3, an edited one keeps its own."""
     mop = pack({"route": route, "custom": clean_type, "mop_effect": mop_effect, "mop_temp": mop_temp,
                 "suction": suction, "times": times}, MOP)
-    return f"{_head(id, time, days, enabled)}-{water}-{mop}-0"
+    return f"{_head(id, time, days, enabled, map_id)}-{water}-{mop}-0"
 
 
 # inferred: room and zone entries carry mode 0 and mop 0, as the §3.4 decode vectors do; the robot's own form for
@@ -435,6 +436,7 @@ class Extras:
             if body["shortcut"] not in {s["id"] for s in known}:
                 return _bad(f"shortcut {body['shortcut']} is not in the robot's shortcut list")
         target = body.get("id")
+        house_map = 0  # a new whole-house entry has none
         kept = {}  # room id (house: None) -> the settings no form shows, carried over when an entry is replaced
         async with self._lock:
             fresh, error = await self._fresh(target)
@@ -449,6 +451,7 @@ class Extras:
                     return _conflict(f"schedule {target} is not an editable {KIND_TYPE[kind]} entry")
                 if kind in ON_MAP and d["map_id"] not in (0, map_id):  # room ids mean other rooms there
                     return _conflict(f"schedule {target} is for map {d['map_id']}: select that map first")
+                house_map = d["map_id"]
                 own = {"house": [d["settings"]], "rooms": d["settings"].get("rooms", [])}.get(kind, [])
                 kept = {r.get("room"): {k: r[k] for k in ("mop_effect", "mop_temp")} for r in own}
             elif len(entries(before)) >= MAX_SCHEDULES:
@@ -459,7 +462,8 @@ class Extras:
                     return _conflict("no free schedule id")
             common = {k: body[k] for k in ("time", "days", "enabled")}
             if kind == "house":
-                entry = encode(target, **common, **{k: body[k] for k in KIND_KEYS["house"]}, **kept.get(None, {}))
+                entry = encode(target, **common, **{k: body[k] for k in KIND_KEYS["house"]}, **kept.get(None, {}),
+                               map_id=house_map)
             elif kind == "rooms":
                 entry = encode_rooms(target, **common, rooms=[{**r, **kept.get(r["room"], {})} for r in body["rooms"]],
                                      map_id=map_id)

@@ -15,8 +15,11 @@ PNG renders). Walls MUST come from `image`; the ROOM layer has no 255. The resul
 ready for mapimg.render (room ids kept on tidied floor, 255 on the tidied outline, 0 elsewhere).
 """
 import heapq
+import logging
 import math
 from collections import deque
+
+log = logging.getLogger(__name__)
 
 OUTSIDE, FLOOR, WALL = 0, 254, 255
 
@@ -25,7 +28,7 @@ CLOSE_MM = 90
 SMOOTH_MM = 150
 SPLIT_MM = 350
 EXPOSE_FRAC = 0.40
-MAX_WORK = 20_000_000  # regions x cells; a 30 x 30 m house with 30 regions is 11 million, about 3 s on a Mac mini
+MAX_WORK = 60_000_000  # regions x cells: an L-shaped home with 30 m sides reaches 53 million, loose floor takes 40 s there
 SPECK_MM2 = 90000.0      # 0.09 m^2
 MINHOLE_MM2 = 90000.0
 
@@ -382,6 +385,7 @@ def clean_masks(room, image, w, h, grid_mm, stop=None):
     _check(stop)
     marks = _markers(f, dt, w, h, px(SPLIT_MM))
     if len(set(marks.values())) * w * h > MAX_WORK:  # _peel looks at every cell for every region
+        log.warning("map cleanup skipped: the map is too large or too scattered")
         raise ValueError("map too large or too scattered to clean")
     _check(stop)
     lab = _watershed(f, dt, marks, w, h)

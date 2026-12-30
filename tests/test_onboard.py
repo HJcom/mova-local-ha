@@ -742,5 +742,6 @@ def test_waiting_for_task_counts_as_docked_only_on_the_dock(tmp_path):
         for charge, task, ok in ((1, 0, True), (3, 0, True), (2, 0, False), (1, 1, False)):
             assert await ob._docked_idle(FakeCtx(ob.store, state=29, charge=charge, task=task)) is ok
         assert not await ob._docked_idle(FakeCtx(ob.store, state=29, status=3))  # driving home
+        assert not await ob._docked_idle(FakeCtx(ob.store, state=29, status=None))  # unknown: not docked
         assert not await ob._docked_idle(FakeCtx(ob.store, state=2))
     run(go())

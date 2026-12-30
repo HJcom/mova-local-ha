@@ -718,7 +718,7 @@ def test_replace_keeps_the_kind(tls_files, tmp_path):
 
 
 def test_replace_keeps_the_map_and_the_settings_no_form_shows(tls_files, tmp_path):
-    house = "4-1-08:30-0111110-1-0-20-" + str(pack({"route": 1, "custom": 2, "mop_effect": 2, "mop_temp": 1,
+    house = "4-1-08:30-0111110-1-5-20-" + str(pack({"route": 1, "custom": 2, "mop_effect": 2, "mop_temp": 1,
                                                     "suction": 1, "times": 1}, extras.MOP)) + "-0"
     room = f"4-1-07:00-1111111-1-{MAP}-0-0-" + str(pack({**ROOM_FIELDS, "mop_effect": 2, "mop_temp": 1}, ROOM))
     house_body = {**{k: decode(house)["settings"][k] for k in ("water", "times")}, "suction": 1, "route": 1,
