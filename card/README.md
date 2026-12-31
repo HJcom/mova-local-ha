@@ -31,7 +31,9 @@ On the Care tab, the two parts under "Next care" can have a Reset button, to pre
 
 ## Floor plan
 
-The card draws a saved snapshot of the robot's map. Export it once from two of the add-on's routes, `GET /api/map` and `GET /api/rooms`, on its web port 8099. They answer only loopback, Home Assistant and the ingress proxy. The add-on uses the host network, so run this in a shell on that host's network:
+With the package [docs/ha/mova_map_path.yaml](../docs/ha/mova_map_path.yaml) in Home Assistant the card fetches the robot's saved maps from the add-on by itself: leave `plan:` out. A robot with several saved maps gets a switch, and a map that changes is loaded again.
+
+A `plan:` in the config still works and is used as it is, for a card without the package or a plan you want to edit. It is a saved snapshot of the robot's map. Export it from two of the add-on's routes, `GET /api/map` and `GET /api/rooms`, on its web port 8099. They answer only loopback, Home Assistant and the ingress proxy. The add-on uses the host network, so run this in a shell on that host's network:
 
     curl -s http://127.0.0.1:8099/api/map > api_map.json
     curl -s http://127.0.0.1:8099/api/rooms > api_rooms.json
@@ -43,7 +45,33 @@ Paste the one line of `plan.json` as the `plan:` value. The export needs a saved
 
 The plan also carries the no-go and no-mop zones and the virtual walls of `/api/map`, and the floor the plan draws but the robot does not reach (cabinets, furniture, pillars). It also carries the carpet the robot found (the saved map's carpet cells) and the carpets added in the app. The card greys those out as the vendor app does: no-go zones hatched grey, no-mop zones dashed blue, virtual walls as red lines, carpet dotted. Where a carpet the robot found has a box, the card draws the box rather than its cells. `export_plan.py` prints how many blocked and carpet cells it found. A plan exported before card 0.1.31 has none of these; export again to get them.
 
-When the robot's map changes (another map id, or other rooms), the card shows "Plan out of date". Export again.
+When the rooms of the robot's map change, or the robot has given the map a new id, the card uses the map it fetched; without the package it shows "Plan out of date" and keeps working. Export again. When the robot is on another map it still has and the card has no plan of, it says "On another saved map": its position is not shown, and rooms and zones cannot be picked, because the room ids of the plan would name other rooms there.
+
+### More than one floor
+
+Each floor is a saved map of its own. With the package above there is nothing to set up. To give a floor another name or options, or to keep a saved map that is no floor out of the switch, name it under `floors` by its id (the ids are in `maps` of `/api/map`):
+
+```yaml
+floors:
+  - map_id: 4
+    name: Upstairs          # room_names, label_points, hide_furniture and fixtures can stand beside it
+  - map_id: 7
+    hide: true
+```
+
+Without the package, export the others by id and put them under `floors`:
+
+    curl -s "http://127.0.0.1:8099/api/map?map=4" > api_map_4.json
+    python3 card/export_plan.py api_map_4.json > upstairs.json
+
+```yaml
+floor_name: Downstairs      # the name of the floor in plan
+floors:
+  - name: Upstairs
+    plan: {"map_id":4, ...}   # upstairs.json; room_names, label_points, hide_furniture and fixtures can stand beside it
+```
+
+The card then shows a switch with the floors, a dot at the one the robot is on. It opens on the robot's floor, a past clean opens on the floor it was made on, and picking a floor shows its newest clean. Rooms and zones can be picked on the robot's own floor only, because room ids repeat between maps.
 
 `python3 card/export_plan.py --self-check` tests the script.
 
@@ -51,7 +79,7 @@ When the robot's map changes (another map id, or other rooms), the card shows "P
 
 While the robot cleans, the plan shows its path as the add-on collects it from the robot, as the vendor app draws it: a thin line where it swept, a darker wet tint of the floor where it mopped, a dashed line where it moved between them, and obstacles the robot reported as round pins. The footer says what the robot does, for example "Vacuuming, mopping follows". In a "mopping after sweeping" job the sweep pass stays on the plan, fainter, while the mop pass is drawn, and the rooms are not tinted as done, because the robot lists them as done before the mop pass.
 
-The card reads the newest points from the map camera's `live_path` attribute, so this works without setup from the moment the card is open. The camera has attributes only once the add-on has the robot's saved map; until then, with the package below, the card asks the route for the path every 15 s while the robot cleans. With the package [docs/ha/mova_map_path.yaml](../docs/ha/mova_map_path.yaml) it also fetches the whole path after a reload, and a menu in the footer picks a past clean to show its path, from the history map the robot uploads after each clean, with what it did, its area and time, and "another map" when that clean and the plan are on two different maps the robot has saved now. After the robot updates a map its id changes, so for older cleans the card may not know and says nothing. A clean whose history map is encrypted or missing shows "No path for that clean". With an add-on older than the attribute, the card draws the robot positions it sees instead. The robot does not report its travel between rooms as path (a MOVA S70 sends nothing while it drives to the room it was sent to), so the card draws none either. Whatever the setup, the footer now names what the robot does ("Vacuuming", "Mopping") where it said "Cleaning".
+The card reads the newest points from the map camera's `live_path` attribute, so this works without setup from the moment the card is open. The camera has attributes only once the add-on has the robot's saved map; until then, with the package below, the card asks the route for the path every 15 s while the robot cleans. With the package [docs/ha/mova_map_path.yaml](../docs/ha/mova_map_path.yaml) it also fetches the whole path after a reload, and a menu in the footer picks a past clean to show its path, from the history map the robot uploads after each clean, with what it did, its area and time. A clean made on another floor opens on that floor. One made on a map the robot no longer has, or found floor that was in no room yet, opens on the map as it was that day, which the robot stores with each clean ("old map" in the footer). Floor without a room is labelled "New floor", or "No rooms yet" when the whole map is new. Without `mova_map` in Home Assistant the card draws such a clean on the plan it has when the robot no longer has that clean's map, and says "it was on another map" when it has. A clean whose history map is encrypted or missing shows "No path for that clean". With an add-on older than the attribute, the card draws the robot positions it sees instead. The robot does not report its travel between rooms as path (a MOVA S70 sends nothing while it drives to the room it was sent to), so the card draws none either. Whatever the setup, the footer now names what the robot does ("Vacuuming", "Mopping") where it said "Cleaning".
 
 The same package adds what a clean found. A button beside the map opens the layers: the path, the found objects, the dirt map and the suction level. Found objects are pins; tap one for its photo, its class and how sure the robot was. A photo the add-on does not have yet is fetched from the robot at that moment, which can take half a minute and works during a clean as well. A red pin is a spot the robot could not reach, with the reason. The dirt map comes with the record at the end of a clean, and not every clean has one. The suction colours follow the path for cleans the add-on saw itself; for older ones the rooms are tinted by their setting.
 
@@ -62,8 +90,10 @@ The same package adds what a clean found. A button beside the map opens the laye
 | `entity_prefix` | `mova_v50` | entities are `<domain>.<prefix>_<suffix>` |
 | `entities` | | override single entities: `{battery_level: sensor.x}` (key = suffix, `""` for the vacuum) |
 | `camera_entity` | `camera.<prefix>_realtime` | live video on the Drive tab |
-| `plan` | required | output of `export_plan.py` |
-| `room_names` | | `{"7": "Kitchen"}`: replaces the name of room 7 |
+| `plan` | the robot's map | output of `export_plan.py`; without it the card fetches the maps (above) |
+| `floor_name` | the map's name | the name of the floor in `plan`, shown when there are more |
+| `floors` | none | options for the saved maps: a list of `map_id` or `plan`, with `name`, `hide` and the options below (above) |
+| `room_names` | | `{"7": "Kitchen"}`: replaces the name of room 7. Without `plan` this and the next three count here for a robot with one saved map; with more, put them under `floors` |
 | `label_points` | | `{"9": [x, y]}` in map mm: where a room's label and callout sit |
 | `hide_furniture` | | furniture ids to leave out of the drawing |
 | `fixtures` | | extra drawn items: `{kind: shower or double_vanity, room, x, y, w, h, angle}` in map mm |

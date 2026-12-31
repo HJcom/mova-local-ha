@@ -250,6 +250,22 @@ def saved_map_id(frame):
     return curid if curid == embedded else None
 
 
+def clean_map(frame):
+    """(frame, layout or None for mapimg's own choice): the map a past clean was made on, as it was then, from its
+    history frame. That is the saved map embedded in tail `rism`, unless the copy is absent, unreadable or another map's
+    than tail `curid` names: on a map it has just begun the robot sends the old one along [observed, r9419h fw 4.3.9].
+    Then the frame's own cells, what it saw during that clean."""
+    tail = mapimg.tail_json(frame)
+    try:
+        saved = frames.decode(tail["rism"]) if isinstance(tail.get("rism"), str) else None
+    except ValueError:
+        saved = None
+    if saved is not None and saved.width * saved.height and mapimg.curid(tail) in (None, saved.map_id):
+        return saved, None
+    layout = mapimg.layout_for(tail, frame)
+    return frame, mapimg.NEW if layout == "A" and tail.get("ris") in (0, 1) else None
+
+
 def live_carpet_cleanset(frame, map_id):
     """`carpetcleanset` of a live frame, when its `curid` names saved map `map_id`; else None. Tasshack copies the
     list from the live map [T map.py:1695-1699]."""
@@ -538,14 +554,15 @@ def decode(tail, room_ids=None):
     }
 
 
-def from_frame(frame):
+def from_frame(frame, layout=None):
     try:
         tail = json.loads(frame.tail.decode("utf-8").strip(" \t\r\n\x00"))
     except (ValueError, UnicodeDecodeError):
         tail = None
     ids = None
     if frame.frame_type == ord("I") and frame.width * frame.height:
-        room, _ = mapimg.decode_cells(frame.pixels, mapimg.layout_for(tail if isinstance(tail, dict) else {}, frame))
+        room, _ = mapimg.decode_cells(frame.pixels,
+                                      layout or mapimg.layout_for(tail if isinstance(tail, dict) else {}, frame))
         # a docked robot's frame after a map edit has no room pixels but a full cleanset: rooms come from the tail
         ids = {i for i in set(room) if 1 <= i <= 63} or None
     model = decode(tail, ids)
