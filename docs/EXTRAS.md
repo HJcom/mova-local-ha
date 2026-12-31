@@ -255,7 +255,7 @@ Creates a whole-house, rooms, zones, shortcut or CleanGenius schedule, or replac
 - Encoding (phase 3, from the vendor app, report tasks.md):
   - `shortcut`: mop = shortcut id << 8, area `0`.
   - `cleangenius`: mop = `smart_clean_mode` | (8 + `turbidity`) << 4 (turbidity 1 gives 9, 2 gives 10), area `0` or the room ids as a comma list.
-- Map-id rule: `rooms`, `shortcut` and `cleangenius` entries carry the selected map's id (the `selected` entry of the last saved-map upload `/9`). While no selected map is known they answer 409 and nothing is sent. `house` and `zones` entries keep map id `0`, as before. For CleanGenius with empty `room_ids`, this writer uses the selected map id. MOVAhome used map id `0` on the V50 Ultra in #65.
+- Map-id rule: `rooms`, `shortcut` and `cleangenius` entries carry the selected map's id (the `selected` entry of the last saved-map upload `/9`). While no selected map is known they answer 409 and nothing is sent. New `house` entries and all `zones` entries get map id `0`; a replaced `house` entry keeps its own. Replacing a `rooms`, `shortcut` or `cleangenius` entry made on another map answers 409. For CleanGenius with empty `room_ids`, this writer uses the selected map id. MOVAhome used map id `0` on the V50 Ultra in #65.
 - With `id`: refuse with 409 unless the existing entry decodes as the same kind (`whole-house`, `rooms`, `zones`, `quick` for `shortcut`, `cleangenius`) and its enable field is not `3`. A replace never changes the kind of an entry [inferred].
 - Without `id`: refuse with 409 when 10 entries already exist. The new id = the highest existing id + 1, or 1 [observed].
 - Robot: `set_properties` 8.2 with the encoded entry (§3.4), in the write form of §3.5 [observed for `single`].
@@ -273,6 +273,11 @@ Creates a whole-house, rooms, zones, shortcut or CleanGenius schedule, or replac
 - The id must be present in the fresh 8.2, else 400.
 - Robot: action 8/1 with piid 3 = the id as a decimal string [observed].
 - Response: as in §3.5, without `entry`.
+
+### 3.8a Reading schedules, and who calls these routes
+- `GET /api/schedules` (provider `extras.Schedules`, peer class `ha`): one fresh read of 8.2. It answers `{"ok", "schedules": [<decoded entries, §3.4>], "max": 10, "map_id": <selected map id or null>}`, or 409 "schedule list unreadable". It writes nothing, holds no lock and never logs the value (§2.5). The read updates the robot cache, so `sensor.<P>_schedules` follows. It is a provider route because `/api/extras/*` takes POST only.
+- The map page (ingress) reads with it and writes through §3.6-3.8. It makes and changes `house`, `rooms` and `shortcut` entries; zones, CleanGenius and unknown entries are listed, switched and deleted only.
+- The glass card reads the `schedules` attribute of `sensor.<P>_schedules` and writes through three `rest_command`s, `mova_schedule`, `mova_schedule_enable` and `mova_schedule_delete`, in the package [ha/mova_schedules.yaml](ha/mova_schedules.yaml). Each sends the card's `body` unchanged, to the robot named by the sensor's `robot` attribute (`?robot=`). The card makes the same three kinds as the map page.
 
 ### 3.9 Shortcuts (`/api/shortcuts`, phase 3, `shortcuts.py`)
 Saved multi-step cleans of the vendor app, over action 4/8 with piid 10 = compact JSON `{"cmd", "params"}` (report tasks.md; Tasshack `dreame/device.py:3785-3801, 6317-6400`). Live-tested 06/12: create, rename, pin, edit, run (4/8 path and POST /api/shortcuts/run), delete.
@@ -398,6 +403,7 @@ Number `<P>_video_fill_light` (40..100 %) and switch `<P>_video_fill_light_auto`
   - one per catalogue entry whose `<key>.pack` file exists in the folder;
   - label `"<key> <default display name>"`, trimmed.
   The catalogue is `catalog.json` in the same folder: the vendor's sound-package list as downloaded, `{"code":0,"data":{"voices":[...]}}`. Each voice has `id` (the key, compared upper-case), `name.default` (display name), `md5sum` and `size` (bytes); other fields are ignored [observed]. A missing or unreadable catalogue means no options and the select is not published [inferred].
+  Dreame robots: the phone app gets its list with a plain GET from `https://<fds-host>/dreame-product/<model>/voices/soundpackage.json`; the host in the EU is `awsde0.fds.api.xiaomi.com` [observed on a phone]. The list has the same format as MOVA's, checked for r9419h, r9445a and r2532v [observed]. Other regions, and whether a Dreame robot installs a pack from the add-on, are unknown.
 - Catalogue validation: an entry is skipped (and logged by key only) unless `id` matches `^[A-Za-z0-9_-]{1,64}$`, `md5sum` is 32 hex characters and `size` is a positive integer [inferred].
 - State: the option whose key equals 7.2 (voice pack id, compared upper-case), else unknown [inferred].
 - On select [inferred unless marked]:

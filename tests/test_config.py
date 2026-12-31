@@ -36,6 +36,7 @@ def test_defaults_with_only_required(tmp_path):
     assert cfg.discovery_set == "all"
     assert cfg.synthetic_iframe is False
     assert cfg.select_saved_map_before_room_clean is False
+    assert cfg.map_clean is False
     assert cfg.obstacle_photos is True
     assert cfg.log_level == "info"
     assert cfg.device_id == ""
@@ -149,6 +150,14 @@ def test_r6_secrets_not_in_repr_or_errors(tmp_path):
 def test_r11_null_optional_reads_as_empty(tmp_path):
     cfg = load(write(tmp_path, {**REQUIRED, "mqtt_host": None, "camera_pin": None}))
     assert cfg.mqtt_host == "" and cfg.camera_pin == ""
+
+
+def test_live_max_minutes_is_off_by_default_and_at_most_a_day(tmp_path):
+    assert load(write(tmp_path, REQUIRED)).live_max_minutes == 0
+    assert load(write(tmp_path, {**REQUIRED, "live_max_minutes": 1440})).live_max_minutes == 1440
+    for bad in (-1, 1441, 1.5, "30", True, None):
+        with pytest.raises(ConfigError, match="live_max_minutes"):
+            load(write(tmp_path, {**REQUIRED, "live_max_minutes": bad}))
 
 
 def test_unknown_keys_ignored(tmp_path):

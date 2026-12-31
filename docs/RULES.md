@@ -52,7 +52,7 @@ Secrets come from add-on options of type `password` or from files the user provi
 - Leave at least 6 s between clips.
 - Never leave the robot recording when a loop ends.
 - Never run near-live and real-time at the same time.
-- Keep-alive every 20 s while a real-time viewer exists; send monitor `end` when the last viewer leaves (VIDEO.md).
+- Keep-alive every 20 s while a real-time viewer exists; send monitor `end` when the last viewer leaves, or at most 20 s later so that the next viewer can go on with the same monitor. Clips and PIN commands end it first (VIDEO.md §5.7).
 
 ### R9. Never serve the wrong file as a map
 No "newest upload" fallback for a missing object name. Return empty and log it (HA-INTEGRATION.md §3.9).
@@ -190,6 +190,7 @@ Option names are proposals. Defaults are the values that work for this robot.
 | `camera_pin_remove` | bool | `false` | PIN state read, PIN removal, button reset and first PIN set on the ingress page (EXTRAS §6.7). Run live once 06/12 |
 | `camera_pin_change` | bool | `false` | the PIN change on the ingress page. The PIN must then live in `setup.json`, not in `camera_pin`. T5 passed live 06/12 (old to new and back, video after each) |
 | `rt_url` | str? | `""` | hub FLV URL. Empty with `hub` on = the built-in hub, `http://127.0.0.1:18080/live.flv`; empty with `hub` off = real-time off. Use `str?`, not `url?` (R11). |
+| `live_max_minutes` | int(0,1440) | `0` | minutes after its start a real-time monitor is ended, viewers or not (VIDEO §5.7); 0 = off |
 | `ledger_import_file` | str? | `""` | a list of robot paths already requested by an earlier setup (one `/data/...` path per line, e.g. under `/ssl/mova_local/`). Merged into the ledger at every start, before anything listens; a bad file stops the start (R3). |
 
 ### Built-in Tencent hub (optional)

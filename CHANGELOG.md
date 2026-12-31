@@ -2,6 +2,57 @@
 
 Earlier versions, from 0.1.6 (public on 5 December 2026), are in the git history.
 
+## 0.3.32 (HJ fork)
+
+Upstream 0.3.25 merged into the fork (0.3.23, 0.3.24 and 0.3.25 below). The fork keeps its own additions: the whole path of each run saved as `run_path.txt` and archived under `paths/`, and the `path_info`, `path_map` and `path_lines` routes.
+
+## 0.3.25
+
+All three changes are from @Molier, thank you.
+
+The dashboard card (0.1.35) fetches the robot's saved maps by itself, so `plan:` in its config is no longer needed. With more than one saved map it shows a button per floor, and each past clean appears on the map it was made on. Rooms and zones can be picked on the robot's own floor only. A `plan:` you already have keeps working. ([PR #90](https://github.com/JustAnotherPU/mova-local-ha/pull/90))
+
+The photo export now also fetches the photos of the ten newest cleans when the live map no longer has them. More than 30 new photos come in several passes, one after the other. Photos of past cleans are only stored: they send no event and do not become the last photo. ([PR #83](https://github.com/JustAnotherPU/mova-local-ha/pull/83))
+
+On a weak Wi-Fi link the add-on waits 60 seconds longer before it drops the robot's silent video connection. The log shows when that happens. ([PR #87](https://github.com/JustAnotherPU/mova-local-ha/pull/87))
+
+To update the card: copy `card/mova-glass-card.js` again, change `?v=` to 0.1.35, copy the new `docs/ha/mova_map_path.yaml` to `/config/packages/` and reload "RESTful commands". Without the new package the card still needs `plan:`.
+
+## 0.3.24
+
+Real-time video that starts slowly or not at all is fixed on the MOVA V50 Ultra. The robot answers a video connection only when our address name, which depends on the network port, sorts before its own. The add-on used a random port, and the robot takes a new one after each restart of the add-on, so video could be fast one time and dead the next. The add-on now picks a port the robot answers. Voice messages use the same connection. Other models with this video system may gain from it too, but only the V50 Ultra is tested ([#77](https://github.com/JustAnotherPU/mova-local-ha/issues/77)).
+
+The dashboard card (0.1.34) shows what a clean found: objects with their photo, spots the robot could not reach, the dirt map and the suction level. A button beside the map turns these layers on and off. Copy `docs/ha/mova_map_path.yaml` to Home Assistant again, because the card needs its two new commands. Thanks to @Molier ([PR #84](https://github.com/JustAnotherPU/mova-local-ha/pull/84)).
+
+The card's Care tab can reset the counter of a part after you cleaned or replaced it. It shows the button only for the parts whose `button.<name>_reset_...` entity you enabled in Home Assistant, and asks for a second tap. Thanks to @mbrouwer ([PR #91](https://github.com/JustAnotherPU/mova-local-ha/pull/91)).
+
+Also from @Molier:
+
+- When the robot is lost and opens a temporary map, its position and room are left out instead of drawn in the wrong place ([PR #85](https://github.com/JustAnotherPU/mova-local-ha/pull/85)).
+- Rooms you hid are gone from the camera picture and from the areas Home Assistant offers. A room clean skips them and cleans the others ([PR #86](https://github.com/JustAnotherPU/mova-local-ha/pull/86)).
+- New option `live_max_minutes`, off by default: ends real-time video after that many minutes, so a forgotten browser tab does not keep the camera on ([PR #88](https://github.com/JustAnotherPU/mova-local-ha/pull/88)).
+- Commands, clips and photo uploads get more time on weak Wi-Fi, and a status read that timed out is tried once more. A command to a robot that does not answer now fails after 20 seconds, where it was 8 ([PR #89](https://github.com/JustAnotherPU/mova-local-ha/pull/89)).
+
+## 0.3.23
+
+With several robots, the map page has a robot picker, and edits, schedules, shortcuts and backups go to the robot you picked. The same routes take `?robot=<device_name>`; `/api/state` lists the names. A name or a route that does not fit is refused and never falls back to the first robot ([#55](https://github.com/JustAnotherPU/mova-local-ha/issues/55)). Tested with two simulated robots only.
+
+You can list, create, change, switch and delete cleaning schedules on the map page and in the glass card (0.1.33). The card needs the package `docs/ha/mova_schedules.yaml`. Changing a schedule keeps its hidden mop settings, and one made on another map is refused until you select that map. Thanks to @seasox ([PR #79](https://github.com/JustAnotherPU/mova-local-ha/pull/79)).
+
+New option `map_clean`, off by default: a second map camera without the floor that lidar draws behind mirrors and windows. Thanks to @DastardlyDino ([PR #71](https://github.com/JustAnotherPU/mova-local-ha/pull/71)).
+
+Thanks to @gdamms ([PR #78](https://github.com/JustAnotherPU/mova-local-ha/pull/78)):
+
+- A robot that waits on its dock with `waiting_for_task` counts as docked on the setup page.
+- The setup page's restart button works in plain Docker.
+- `sensor.<name>_washing_what` tells a base cleaning from a mop wash.
+
+The docs name the address of Dreame's sound-package list for the EU. Thanks to @Molier ([PR #35](https://github.com/JustAnotherPU/mova-local-ha/pull/35)).
+
+Real-time video keeps the camera open for 20 seconds after the last viewer leaves or a start gets no video. The next request goes on with the same camera session, where before the robot had to start again. This should help the slow and failed starts on the X50 Ultra, but nobody has tried it on one yet ([#77](https://github.com/JustAnotherPU/mova-local-ha/issues/77)). The log also says how long the camera was closed before a slow start.
+
+Known limit: the Dreame L40 Ultra AE on firmware 4.3.9_1686 still does not connect. It drops the connection right after TLS, most likely because it wants the vendor server's host name in the certificate, which the add-on cannot provide. The setup page and the README now say so ([#68](https://github.com/JustAnotherPU/mova-local-ha/issues/68)).
+
 ## 0.3.31 (HJ fork)
 
 Upstream 0.3.22 merged into the fork. The fork keeps its own additions: the whole path of each run saved as `run_path.txt` and archived per cleaning record under `paths/` (last 10), `/api/gallery/path_info`, `path_map` and `path_lines`, and the wall-crossing filter of `pathdraw`. The four-route select on the Dreame X40 Master now follows upstream (intensive and deep while mopping only).

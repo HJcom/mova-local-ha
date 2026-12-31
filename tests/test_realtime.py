@@ -3,6 +3,7 @@ import asyncio
 import contextlib
 import json
 import time
+from types import SimpleNamespace
 from datetime import datetime
 
 import pytest
@@ -12,6 +13,14 @@ from test_cloud_api import app_ctx, cfg, ctrl, reply, run
 
 from mova_local import camera, httpd
 from mova_local.__main__ import start
+
+
+@pytest.fixture(autouse=True)
+def no_linger(monkeypatch, request):
+    """A monitor ends with its last viewer, but for the tests about RT_LINGER (#77)."""
+    if "linger" not in request.node.name:
+        monkeypatch.setattr(camera, "RT_LINGER", 0)
+
 
 FLV = b"FLV\x01\x05" + b"\x00" * 4000
 
@@ -256,6 +265,26 @@ def test_clips_and_real_time_exclude_each_other(tls_files, tmp_path, monkeypatch
             bot.cancel()
             assert [v["operation"] for v in monitors(seen)] == ["start", "end"]  # only the first viewer's pair
     run(go())
+
+
+def test_a_failed_start_says_how_long_the_camera_was_closed(tls_files, tmp_path, monkeypatch, caplog):
+    """#77: the log tells whether slow starts follow a quick restart of the camera."""
+    monkeypatch.setattr(camera, "RT_ATTEMPTS", 2)
+
+    async def go():
+        async with app_ctx(tls_files, tmp_path, camera_pin=PIN, rt_url="http://127.0.0.1:9/live.flv") as (app, c, _, _):
+            bot, cam = asyncio.create_task(robot_side(app, c, [])), app.camera
+
+            async def no_video(read_timeout=None):
+                return 502, None, SimpleNamespace(close=lambda: None)
+            monkeypatch.setattr(cam, "_upstream", no_video)
+            for text in ("no video after 2 pulls", "camera last closed 0."):
+                assert (await cam._rt_response())[0] == 502
+                assert text in caplog.text
+            assert caplog.text.count("(first start)") == 1
+            bot.cancel()
+    with caplog.at_level("INFO"):
+        run(go())
 
 
 def test_stop_ends_an_open_monitor(tls_files, tmp_path):
@@ -521,4 +550,213 @@ def test_each_start_is_counted_for_the_self_heal(tls_files, tmp_path, monkeypatc
                 w.close()
                 await until(lambda: len(monitors(sent)) == 2)  # monitor end before the robot side goes
                 bot.cancel()
+    run(go())
+
+
+# #77: the monitor stays open RT_LINGER after its last real-time viewer
+
+def ops(seen):
+    return [v["operation"] for v in monitors(seen)]
+
+
+@contextlib.asynccontextmanager
+async def linger_app(tls_files, tmp_path, **hub_args):
+    async with fake_hub(**hub_args) as (url, hub):
+        async with app_ctx(tls_files, tmp_path, camera_pin=PIN, rt_url=url) as (app, c, _, _):
+            seen = []
+            bot = asyncio.create_task(robot_side(app, c, seen))
+            yield app, seen, hub
+            await app.camera.stop()  # its monitor end needs the robot's answer
+            bot.cancel()
+
+
+async def watch_and_leave(app):
+    status, _, r, w = await open_flv(app)
+    assert status == 200 and await r.readexactly(len(FLV)) == FLV
+    w.close()
+    await until(lambda: app.camera.viewers == 0)
+
+
+def test_linger_two_viewers_in_a_row_share_one_start(tls_files, tmp_path, monkeypatch):
+    monkeypatch.setattr(camera, "RT_LINGER", 0.5)
+
+    async def go():
+        async with linger_app(tls_files, tmp_path, pieces=1000) as (app, seen, hub):
+            await watch_and_leave(app)
+            assert ops(seen) == ["start"] and app.camera._linger is not None
+            await watch_and_leave(app)
+            assert ops(seen) == ["start"] and hub["requests"] == 2
+            await until(lambda: ops(seen) == ["start", "end"], timeout=3)  # nobody came back
+            await until(lambda: app.camera._rt is None and app.camera._keep is None and app.camera._linger is None)
+            await watch_and_leave(app)  # positive control: a new monitor after that
+            assert ops(seen) == ["start", "end", "start"]
+    run(go())
+
+
+def test_linger_after_a_failed_start_the_next_request_goes_on_with_the_same_monitor(tls_files, tmp_path, monkeypatch,
+                                                                                    caplog):
+    monkeypatch.setattr(camera, "RT_ATTEMPTS", 1)
+
+    async def go():
+        async with linger_app(tls_files, tmp_path, first=502, pieces=1000) as (app, seen, hub):
+            status, _, _, w = await open_flv(app)
+            w.close()
+            assert status == 502 and ops(seen) == ["start"] and app.camera.viewers == 0
+            await watch_and_leave(app)
+            assert ops(seen) == ["start"]
+            monkeypatch.setattr(camera, "RT_ATTEMPTS", 2)
+            hub["requests"] = 0  # the next pull gets the 502 again
+            await watch_and_leave(app)
+            assert "streaming after 2 pulls" in caplog.text and "(camera still open)" in caplog.text
+    with caplog.at_level("INFO"):
+        run(go())
+
+
+def test_linger_stops_for_a_monitor_that_gives_no_video(tls_files, tmp_path, monkeypatch):
+    """Failed starts keep it open only within RT_WARM of its start: then it ends, and the next one is new."""
+    monkeypatch.setattr(camera, "RT_ATTEMPTS", 1)
+
+    async def go():
+        async with linger_app(tls_files, tmp_path, status=502) as (app, seen, hub):
+            for _ in range(2):
+                assert (await app.camera._rt_response())[0] == 502
+            assert ops(seen) == ["start"]
+            app.camera._warm -= camera.RT_WARM
+            assert (await app.camera._rt_response())[0] == 502
+            assert ops(seen) == ["start", "end"]
+            assert (await app.camera._rt_response())[0] == 502
+            assert ops(seen) == ["start", "end", "start"]
+    run(go())
+
+
+@pytest.mark.parametrize("hub_args", [{"status": 503}, {"pieces": 1}])
+def test_linger_never_after_a_hub_fault_or_a_video_that_stopped(tls_files, tmp_path, hub_args):
+    async def go():
+        async with linger_app(tls_files, tmp_path, **hub_args) as (app, seen, hub):
+            status, _, r, w = await open_flv(app)
+            if status == 200:
+                await r.read()  # to the end
+            w.close()
+            await until(lambda: ops(seen) == ["start", "end"], timeout=3)
+            assert app.camera._linger is None
+    run(go())
+
+
+def test_linger_not_reused_after_a_failed_keep_alive_or_with_the_robot_offline(tls_files, tmp_path, monkeypatch):
+    async def go():
+        async with linger_app(tls_files, tmp_path, pieces=1000) as (app, seen, hub):
+            await watch_and_leave(app)
+            app.camera._lost = True
+            await watch_and_leave(app)
+            assert ops(seen) == ["start", "end", "start"] and app.camera._linger is not None and not app.camera._lost
+            monkeypatch.setattr(type(app.broker), "robot_online", False)
+            await watch_and_leave(app)
+            assert ops(seen) == ["start", "end", "start", "end", "start"]
+    run(go())
+
+
+def test_linger_ends_at_shutdown(tls_files, tmp_path):
+    async def go():
+        async with linger_app(tls_files, tmp_path, pieces=1000) as (app, seen, hub):
+            await watch_and_leave(app)
+            await app.camera.stop()
+            assert ops(seen) == ["start", "end"] and app.camera._rt is None and app.camera._linger is None
+    run(go())
+
+
+def test_linger_ends_before_a_clip_or_a_pin_command(tls_files, tmp_path):
+    """R8: clips never run beside an open monitor, and `viewers` is 0 during the linger."""
+    async def go():
+        async with linger_app(tls_files, tmp_path, pieces=1000) as (app, seen, hub):
+            cam = app.camera
+
+            def after_end():
+                i = [k for k, (_, v) in enumerate(seen) if v.get("operType") == "monitor"][-1]
+                assert seen[i][1]["operation"] == "end"
+                return seen[i + 1:]
+            await watch_and_leave(app)
+            cam.hit()
+            cam.start()
+            await until(lambda: any(k == (1, 4) for k, _ in seen))
+            assert any(k == (1, 4) for k, _ in after_end())
+            await cam.stop()
+            flows = [cam.read_access, lambda: cam.arm_reset(False), lambda: cam.change_pin("9876")]
+            for flow in flows:
+                cam._last_change = None
+                await watch_and_leave(app)
+                assert cam._linger is not None
+                with contextlib.suppress(Exception):
+                    await flow()  # its own result is tested elsewhere
+                assert any(k[0] == 4 for k, _ in after_end()) and cam._linger is None
+    run(go())
+
+
+def test_linger_lets_an_exclusive_viewer_take_the_monitor(tls_files, tmp_path):
+    async def go():
+        async with linger_app(tls_files, tmp_path, pieces=1000) as (app, seen, hub):
+            cam = app.camera
+            await watch_and_leave(app)
+            session = cam._rt[0]
+            assert await cam.open_viewer(exclusive=True) == session  # say: no quick end and start
+            with pytest.raises(camera.Busy):
+                await cam.open_viewer()
+            await cam.close_viewer()
+            assert ops(seen) == ["start", "end"] and not cam._exclusive
+    run(go())
+
+
+def test_linger_survives_a_client_that_leaves_during_the_start(tls_files, tmp_path):
+    async def go():
+        async with linger_app(tls_files, tmp_path, status=502, delay=0.1) as (app, seen, hub):
+            port = app.web.sockets[0].getsockname()[1]
+            _, w = await asyncio.open_connection("127.0.0.1", port)
+            w.write(b"GET /api/live/rt.flv HTTP/1.1\r\nHost: addon\r\n\r\n")
+            await until(lambda: hub["requests"] >= 1)
+            w.close()
+            await until(lambda: app.camera.viewers == 0 and app.camera._linger is not None)
+            assert ops(seen) == ["start"]
+    run(go())
+
+
+# ---- live_max_minutes (the cap on one monitor) ----------------------------------------------------------------------
+
+def test_live_max_minutes_ends_a_watched_monitor_without_linger(tls_files, tmp_path, caplog):
+    """A viewer that never leaves does not keep the camera on: the monitor ends and so does its stream."""
+    async def go():
+        async with linger_app(tls_files, tmp_path, pieces=1000) as (app, seen, hub):
+            app.camera.live_max_minutes = 0.01  # 0.6 s
+            status, _, r, w = await open_flv(app)
+            assert status == 200 and await r.readexactly(len(FLV)) == FLV
+            await asyncio.wait_for(r.read(), 5)  # the hub would go on for 10 s
+            await until(lambda: ops(seen) == ["start", "end"])
+            assert app.camera.viewers == 0 and app.camera._linger is None
+            assert "live_max_minutes (0.01) reached" in caplog.text
+            w.close()
+    run(go())
+
+
+def test_live_max_minutes_ends_a_lingering_monitor(tls_files, tmp_path):
+    async def go():
+        async with linger_app(tls_files, tmp_path, pieces=1000) as (app, seen, hub):
+            app.camera.live_max_minutes = 0.02  # 1.2 s, well inside RT_LINGER
+            await watch_and_leave(app)
+            assert ops(seen) == ["start"] and app.camera._linger is not None
+            await until(lambda: ops(seen) == ["start", "end"])
+            await until(lambda: app.camera._linger is None and app.camera._keep is None)
+    run(go())
+
+
+def test_a_viewer_of_a_capped_monitor_releases_nothing_of_the_next_one(tls_files, tmp_path):
+    async def go():
+        async with linger_app(tls_files, tmp_path) as (app, seen, hub):
+            cam = app.camera
+            cam.live_max_minutes = 0.002
+            old = await cam.open_viewer()
+            await until(lambda: ops(seen) == ["start", "end"] and cam.viewers == 0)
+            cam.live_max_minutes = 0
+            new = await cam.open_viewer()
+            await cam.close_viewer(session=old)  # the viewer the cap cut off leaves late
+            assert cam.viewers == 1 and ops(seen) == ["start", "end", "start"]
+            await cam.close_viewer(session=new)
+            assert cam.viewers == 0
     run(go())

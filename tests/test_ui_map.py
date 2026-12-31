@@ -6,6 +6,7 @@ page load only reads; the order/clear route is never referenced. Plus the page p
 The coordinate test runs the page's own pure functions in node when node is installed (skipped otherwise).
 """
 import asyncio
+import dataclasses
 import json
 import re
 import shutil
@@ -16,7 +17,7 @@ from types import SimpleNamespace
 import pytest
 from conftest import http_request
 
-from mova_local import cruise, frames, httpd, mapedit, mapimg, rooms, settings, shortcuts, web
+from mova_local import cruise, extras, frames, httpd, mapedit, mapimg, rooms, settings, shortcuts, web
 from mova_local.frames import Frame
 from mova_local.mapvault import Vault
 from mova_local.store import Store
@@ -32,6 +33,8 @@ FILES = {"map.html": HTML, "map.css": CSS, "map.js": JS}
 W_ROUTES = {("POST", "/api/map/request")}
 # Slice F's furniture route (mapedit.py, merged into p3-w after this branch was cut): {map_id, add?, move?, remove?}
 F_ROUTES = {("POST", "/api/mapedit/furniture")}
+# The 8.2 schedule writes, built into web.py under /api/extras/ (peer class "ha"); test_extras_routes_exist checks them
+EXTRAS_ROUTES = {("POST", "/api/extras/" + n) for n in ("schedule", "schedule_enable", "schedule_delete")}
 X_PREFIX = "/api/mapedit/x/"
 # Ingress class X routes that take no typed name: x/multi_floor takes exactly {"on": bool} (mapedit._multi_floor)
 NO_CONFIRM_X = {X_PREFIX + "multi_floor"}
@@ -41,22 +44,24 @@ def known_routes(tmp_path):
     store = Store(tmp_path)
     edit = mapedit.MapEdit(None, store, Vault(store), lambda: None, lambda: None, "192.0.2.1", 1)
     mine = page.MapPage(lambda: None, lambda: None)
-    return (set(edit.routes) | set(rooms.Rooms(store).routes) | set(mine.routes) | W_ROUTES | F_ROUTES
+    return (set(edit.routes) | set(rooms.Rooms(store).routes) | set(mine.routes) | W_ROUTES | F_ROUTES | EXTRAS_ROUTES
+            | set(extras.Schedules().routes)
             | set(shortcuts.Shortcuts(None, store).routes) | set(cruise.Cruise().routes)
-            | set(settings.Settings().routes))
+            | set(settings.Settings().routes) | {("GET", "/api/state")})  # web.route: the robots' names
 
 
 def route_classes(tmp_path):
     store = Store(tmp_path)
     out = {}
     for prov in (mapedit.MapEdit(None, store, Vault(store), lambda: None, lambda: None, "192.0.2.1", 1),
-                 rooms.Rooms(store), shortcuts.Shortcuts(None, store), cruise.Cruise(), settings.Settings()):
+                 rooms.Rooms(store), shortcuts.Shortcuts(None, store), cruise.Cruise(), settings.Settings(),
+                 extras.Schedules()):
         out.update({k: cls for k, (_, cls) in prov.routes.items()})
     return out
 
 
 CALL = re.compile(r'(?<![\w.])(get|post|xSend)\(\s*"(api/[^"?]*)')
-IMAGE = re.compile(r'\.src\s*=\s*"(api/[^"?]*)')
+IMAGE = re.compile(r'\.src\s*=\s*forRobot\("(api/[^"?]*)')
 
 
 def calls(js=JS):
@@ -198,9 +203,20 @@ def test_every_call_is_a_known_route_with_its_method(tmp_path):
     assert made and set(made) <= known, set(made) - known
 
 
+def test_extras_routes_exist():
+    # each is an endpoint of Extras.handle (a 400 for an empty body, never the 404 of an unknown name), class "ha"
+    x = extras.Extras(None, None)
+    for _, path in EXTRAS_ROUTES:
+        assert web._built_in_class(path) == "ha"
+        status, _, _ = asyncio.run(x.handle(path.rsplit("/", 1)[1], {}))
+        assert status == 400, path
+    assert {("GET", "/api/schedules")} | EXTRAS_ROUTES <= set(calls())
+
+
 def test_every_api_literal_is_a_checked_call():
     # no path reaches fetch() by another way than get(), post(), xSend() or the map image
-    assert sorted(literals()) == sorted(p[1:] for _, p in calls())
+    # (forRobot compares one path: the robots' names are the same on every robot's page)
+    assert sorted(literals()) == sorted([p[1:] for _, p in calls()] + ["api/state"])
     assert not re.search(r'(?<![\w.])(?<!function )(get|xSend)\(\s*[^"\s)]', JS)
     assert len(re.findall(r"\bfetch\(", JS)) == 1  # one place talks to the add-on
     assert "fetch(" in functions()["request"]
@@ -562,7 +578,8 @@ def test_provider_shape():
     assert p.configs(None) == () and p.states(None) == {}
     assert {k: cls for k, (_, cls) in p.routes.items()} == {
         ("GET", "/map"): "ingress", ("GET", "/map.css"): "ingress", ("GET", "/map.js"): "ingress",
-        ("GET", "/api/map"): "ha", ("GET", "/api/map/image"): "ha", ("GET", "/api/map/path"): "ha"}
+        ("GET", "/api/map"): "ha", ("GET", "/api/map/image"): "ha", ("GET", "/api/map/path"): "ha",
+        ("GET", "/api/map/clean"): "ha", ("GET", "/api/map/clean/photo"): "ha"}
 
 
 def get_path(p, query=""):
@@ -606,12 +623,14 @@ def test_past_cleans_come_from_the_robots_history_maps(tmp_path):
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(frames.encode(gframe(map_id=22, tail=tail)))
     record(1700000000, "ali_dreame/hist/a")
-    upload("ali_dreame/hist/a", {"tr": "S0,0L100,0L0,100M0,200L50,0", "laser_obstacle": [[10.5, 20.5], [1, 2, 3]]})
+    upload("ali_dreame/hist/a", {"tr": "S0,0L100,0L0,100M0,200L50,0", "laser_obstacle": [[10.5, 20.5], [1, 2, 3]],
+                                  "curid": 4})
     record(1700001000, "ali_dreame/hist/empty", minutes=0)
     upload("ali_dreame/hist/empty", {"tr": ""})
     record(1700002000, "ali_dreame/hist/locked,0123abcd")
     record(1700003000, "ali_dreame/hist/gone")
     assert get_path(p)[1]["tracks"] == [1700001000, 1700000000]  # newest first; encrypted and missing left out
+    assert get_path(p)[1]["track_maps"] == [None, 4]  # the floor of each: tail curid, None when it does not say
     status, body, _ = get_path(p, "track=1700000000")
     assert status == 200 and body["id"] == "t1700000000" and body["k"] == 1
     assert body["points"] == [[0, 0, "S"], [100, 0], [100, 100], [0, 200, "M"], [50, 200]] and body["n"] == 5
@@ -620,6 +639,50 @@ def test_past_cleans_come_from_the_robots_history_maps(tmp_path):
     for start, reason in ((1700001000, "no path in its history map"), (1700002000, "encrypted"),
                           (1700003000, "not stored"), (1, "no such clean")):
         assert get_path(p, f"track={start}") == (404, {"available": False, "reason": reason}, {})
+
+
+def get_clean(p, route="clean", query="", model=None):
+    c = ctx()
+    c.map = model
+    return asyncio.run(p.routes["GET", f"/api/map/{route}"][0](c, SimpleNamespace(query=query), None))
+
+
+def test_what_a_past_clean_found(tmp_path):
+    """Objects, missed spots, dirt map and room settings from the history map; photos only from disk."""
+    from test_forward import forward_at
+    from test_gallery import frame as gframe
+    from mova_local import gallery
+    store, f = Store(tmp_path), forward_at(tmp_path / "f")
+    p = page.MapPage(lambda: None, lambda: None, forward=f, gallery=gallery.Gallery(store, lambda: None, True))
+
+    def row(x, kind, name):
+        return [str(x), "20.0", str(kind), "0.9", "17.5", f"/data/record/ai_image/{name}.jpg", "7", "0.5", "0.5",
+                "0.1", "0.1", "2", "0", "0", "0", "1", "0", "0"]
+    decmap = frames.encode(dataclasses.replace(gframe(map_id=1, tail={"origin": [-100, -50]}), width=4, height=2,
+                                               pixels=bytes([0, 1, 1, 2, 0, 0, 6, 0])))
+    tail = {"tr": "S0,0L100,0", "curid": 6, "decmap": decmap, "ai_obstacle": [row(10, 158, "a"), row(30, 142, "b")],
+            "area_clean_detail": [[3, 6, 300, -60, 1], [1, 11, 0, 0, 0], [2, 3, 0, 0, 0], "bad"]}
+    (tmp_path / "uploads" / "data/record/ai_image").mkdir(parents=True)
+    (tmp_path / "uploads" / "hist").write_text(frames.encode(gframe(map_id=1, tail=tail)))
+    (tmp_path / "uploads" / "data/record/ai_image/a.jpg").write_bytes(b"\xff\xd8\xffpet")
+    store.append_event(4, 1, [{"piid": 8, "value": 1700000000}, {"piid": 9, "value": "hist"}], t=1700000060)
+    status, body, _ = get_clean(p, query="track=1700000000")
+    assert status == 200 and body["start"] == 1700000000 and body["suction"] is None
+    assert body["map_id"] == 6 and body["saved_maps"] == []
+    assert [(o["n"], o["name"], o["confidence"], o["photo"]) for o in body["found"]] == \
+        [(0, "pet", 90, True), (1, "obstacle", 90, False)]
+    assert "ai_image" not in json.dumps(body)  # no robot file names
+    assert [(m["room"], m["reason"], m["x"], m["y"]) for m in body["missed"]] == \
+        [(3, "low_obstacle", 300, -60), (2, "door_or_threshold", None, None)]  # 11 is not a missed spot
+    assert (body["dirt"]["x"], body["dirt"]["y"]) == (-100, -50)
+    assert body["dirt"]["runs"] == [[0, 1, 3, 1], [0, 3, 4, 2], [1, 2, 3, 2]]  # the low two bits only
+    ids = [o["id"] for o in body["found"]]
+    assert len(set(ids)) == 2 and all(re.fullmatch("[0-9a-f]{16}", i) for i in ids)
+    assert get_clean(p, "clean/photo", f"track=1700000000&id={ids[0]}")[1] == {"jpg_b64": "/9j/cGV0"}
+    for q, reason in (("track=1700000000&id=0", "no photo"), ("track=1700000000", "no photo"),
+                      (f"track=5&id={ids[0]}", "no such clean")):
+        assert get_clean(p, "clean/photo", q) == (404, {"available": False, "reason": reason}, {})
+    assert get_clean(p)[1]["found"] == []  # no live map yet
 
 
 @pytest.mark.parametrize("tail, map_id", [({"curid": "3"}, 3), ({"curid": 5}, 5), ({"curid": 4}, 4),  # 4: no longer saved
@@ -671,6 +734,23 @@ def test_api_map_geometry_of_the_selected_saved_map(tmp_path):
     assert body["live_frame_id"] == 5
     assert body["room_types"]["4"] == "Kitchen" and "0" not in body["room_types"]
     json.dumps(body)  # plain JSON
+
+
+def test_api_map_of_another_floor(tmp_path):
+    f = saved_file(tmp_path)
+    live = frame(7, {"suw": 0}, x=111, y=222)
+    p = page.MapPage(lambda: f, lambda: live)
+
+    def of(query):
+        return asyncio.run(p.routes[("GET", "/api/map")][0](ctx({(3, 2): 0, (4, 1): 1}), SimpleNamespace(query=query), None))
+    status, body, _ = of("map=8")
+    assert status == 200 and body["map"] is True and (body["map_id"], body["name"]) == (8, "Map 8")
+    assert body["robot"] is None  # it is on map 7
+    assert [m["map_id"] for m in body["maps"] if m["selected"]] == [7]
+    assert of("map=7")[1] == of("")[1] and of("")[1]["robot"] == {"x": 111, "y": 222, "a": 90}
+    status, body, _ = of("map=9")
+    assert status == 200 and body["map"] is False and body["reason"] == "no saved map with that id" and body["maps"]
+    assert of("map=x")[0] == 400 and of("map=-7")[0] == 400
 
 
 def test_blocked_cells_are_plan_floor_the_robot_does_not_reach():
@@ -890,3 +970,47 @@ def test_wall_list_and_move_body_in_node(tmp_path):
     # room 2 is hidden; the slanted wall cannot move; pos is where the wall is now, stored where it was drawn
     assert walls == [["1:0", 1, True, 50, 0], ["1:1", 2, False, 100, 100]]
     assert body == {"map_id": 7, "room": 1, "wall": [0, 0, 0, 100], "position": 150} and none == 0
+
+
+def test_schedule_form_and_body_in_node(tmp_path):
+    # decoded entries as GET /api/schedules gives them (extras.decode of the EXTRAS §3.4 vectors and live forms)
+    house = extras.decode("1-1-08:30-0111110-1-0-20-297795617-0")
+    rooms_ = extras.decode("2-0-07:00-0000000-0-7-0-0-" + str(extras.pack(
+        dict(room=5, times=1, route=1, suction=1, clean_type=2, mop_effect=3, water=20), extras.ROOM)) + "," + str(
+        extras.pack(dict(room=3, times=2, route=4, suction=3, clean_type=0, mop_effect=3, water=1), extras.ROOM)))
+    quick = extras.decode(extras.encode_shortcut(4, "18:45", [0, 6], True, 33, 7))
+    zones = extras.decode("4-1-07:00-1111111-1-0-0-0-D:[[-100,200,300,400]]")
+    odd = extras.decode("5-3-08:30-0111110-1-0-20-297795617-0")  # enable 3: invalid, never edited
+    names = {5: "Kitchen"}
+    out = run_js(tmp_path, f"""(() => {{
+      const e = {json.dumps([house, rooms_, quick, zones, odd])}, f = e.map(scheduleForm);
+      return {{forms: f, bodies: f.slice(0, 3).map(scheduleBody),
+               fresh: scheduleBody({{id: null, kind: "house", time: "06:00", days: [5, 1], enabled: false,
+                                     suction: 0, route: 2, water: 16, clean_type: 3, times: 2}}),
+               text: e.map(d => scheduleText(d, id => ({json.dumps(names)})[id] || null, id => id === 33 ? "Evening" : null))}};
+    }})()""")
+    f_house, f_rooms, f_quick, f_zones, f_odd = out["forms"]
+    assert f_zones is None and f_odd is None  # listed, never edited here
+    b_house, b_rooms, b_quick = out["bodies"]
+    assert b_house == {"time": "08:30", "days": [1, 2, 3, 4, 5], "enabled": True, "kind": "house", "id": 1,
+                       "suction": 1, "route": 1, "water": 20, "clean_type": 2, "times": 1}
+    # the body of an unchanged entry encodes back to the same entry string
+    assert extras.encode(**{k: v for k, v in b_house.items() if k != "kind"}) == "1-1-08:30-0111110-1-0-20-297795617-0"
+    assert b_rooms == {"time": "07:00", "days": [], "enabled": False, "kind": "rooms", "id": 2, "rooms": [
+        {"room": 5, "times": 1, "route": 1, "suction": 1, "clean_type": 2, "water": 20},
+        {"room": 3, "times": 2, "route": 4, "suction": 3, "clean_type": 0, "water": 1}]}
+    assert extras.encode_rooms(**{k: v for k, v in b_rooms.items() if k != "kind"}, map_id=7) == \
+        "2-0-07:00-0000000-0-7-0-0-" + ",".join(str(extras.pack({**r, "mop_effect": 3}, extras.ROOM)) for r in b_rooms["rooms"])
+    assert b_quick == {"time": "18:45", "days": [0, 6], "enabled": True, "kind": "shortcut", "id": 4, "shortcut": 33}
+    assert out["fresh"] == {"time": "06:00", "days": [1, 5], "enabled": False, "kind": "house", "suction": 0,
+                            "route": 2, "water": 16, "clean_type": 3, "times": 2}  # no id: a new entry, days sorted
+    assert out["text"][:4] == ["08:30, Mon Tue Wed Thu Fri, Whole house: Standard, vacuum and mop, 1 pass, on",
+                               "07:00, once, Rooms: Kitchen, room 3, off",
+                               "18:45, Sun Sat, Shortcut: Evening, on",
+                               "07:00, Sun Mon Tue Wed Thu Fri Sat, Zones: 1, on"]
+
+
+def test_schedule_form_keeps_numbers_without_a_name_in_node(tmp_path):
+    entry = extras.decode("1-1-08:30-0000000-0-0-84-" + str(extras.pack({"route": 9, "custom": 7, "suction": 5}, extras.MOP)) + "-0")
+    out = run_js(tmp_path, f"scheduleForm({json.dumps(entry)})")
+    assert (out["route"], out["clean_type"], out["suction"], out["water"]) == (9, 7, 5, 84 & 63)

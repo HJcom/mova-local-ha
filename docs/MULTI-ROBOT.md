@@ -18,12 +18,13 @@ Every robot of a region dials the same cloud host name and port (for example `20
 ## What each extra robot gets
 
 - Its own Home Assistant device and entities (vacuum, maps, rooms, schedules, consumables, photos).
+- The map page: pick the robot at the top. The routes behind it (`/api/map`, `/api/mapedit`, `/api/mapvault`, `/api/rooms`, `/api/shortcuts`, `/api/cruise`, `/api/schedules`, `/api/settings`, `/api/gallery` and `/api/extras/schedule*`) take `?robot=<device_name>`; without it they answer for the first robot. `GET /api/state` lists the names in `robots`. An unknown name, or another `/api/` route with an extra robot's name, answers 404 and does nothing.
 - Its own data folder, `/data/robots/<device_name as in its entity ids>/`: DID, events, upload ledger, map vault. Renaming the robot starts a new folder.
 - Photo export into `photo_export_dir/<device_name as in its entity ids>/` when `photo_export` is on.
 
 ## What stays with the first robot
 
-The hub and real-time video (`hub`, `rt_url`, `camera_pin`), the album export, speech (Say and the assistant), the setup page, the map page and the debug endpoint, and the cloud API port (`integration_api`). The other options (`region`, MQTT, `discovery_set`, `obstacle_photos`, `map_destructive`, ports) apply to every robot.
+The hub and real-time video (`hub`, `rt_url`, `camera_pin`), the album export, speech (Say and the assistant), the setup page and the debug endpoint, and the cloud API port (`integration_api`). The other options (`region`, MQTT, `discovery_set`, `obstacle_photos`, `map_destructive`, ports) apply to every robot.
 
 ## Behaviour
 

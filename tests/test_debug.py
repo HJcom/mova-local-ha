@@ -205,7 +205,7 @@ def test_web_module_cannot_publish_by_itself():
     src = inspect.getsource(web)
     assert "send_to_robot" not in src and "Broker" not in src and "INTERNAL" not in src and "RELAY" not in src
     assert inspect.signature(web.serve).parameters.keys() == {"host", "port", "state", "command", "camera", "extras",
-                                                                  "say", "saved_map_file", "ctx", "device_ip"}
+                                                                  "say", "saved_map_file", "ctx", "device_ip", "robots"}
     # provider routes get the opaque ctx; web.py itself never builds one (no robot.call, no origin here)
     assert "Context(" not in src and "robot.call(" not in src and ".call(" not in src
     # /debug/mapprobe gets a file path getter only and hands the path to the read-only probe

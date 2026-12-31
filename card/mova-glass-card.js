@@ -1,5 +1,5 @@
 // mova-glass-card: Home Assistant card for the MOVA V50 Ultra (mova-local add-on). One file, no dependency.
-const VERSION = "0.1.32";
+const VERSION = "0.1.35";
 
 const STYLE = `
 :host{display:block;height:100%}
@@ -329,6 +329,11 @@ svg.g{width:20px;height:20px;flex:none;fill:currentColor}
 .volpop input{flex:1;min-width:0;height:44px;accent-color:var(--accent);background:transparent}
 .banner{position:absolute;left:50%;top:0;transform:translateX(-50%);height:30px;padding:0 14px;font-size:12.5px;font-weight:650;display:none;align-items:center;gap:6px;z-index:4;color:#fff}
 .banner.on{display:flex}
+.floors{position:absolute;left:0;top:0;max-width:100%;overflow-x:auto;scrollbar-width:none;height:44px;padding:3px;border-radius:22px;display:none;gap:2px;z-index:4}.floors.on{display:flex}
+.floors button{border:0;background:transparent;color:var(--label);font:inherit;font-size:13.5px;font-weight:600;min-width:44px;height:38px;padding:0 13px;border-radius:19px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.floors button[aria-pressed=true]{background:rgba(127,127,135,.32)}.floors i{width:7px;height:7px;border-radius:50%;background:#0A84FF}
+.planwrap:has(.callout.on) .floors,.zoning .floors{visibility:hidden}
+.planwrap:has(.floors.on) .banner{top:48px}.banner{pointer-events:none}
 .banner{white-space:nowrap}
 .phone .banner .more{display:none}
 .banner{color:#2a1700}
@@ -338,7 +343,31 @@ svg.g{width:20px;height:20px;flex:none;fill:currentColor}
 .pfoot{position:absolute;left:6px;right:6px;bottom:0;height:34px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13.5px;font-weight:500;color:var(--label2)}
 .pfoot span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pfoot b{color:var(--label);font-weight:650}
-.pfoot .hist{flex:none;max-width:45%;font:inherit;color:var(--label);background:transparent;border:0;cursor:pointer}
+.pfoot .hist{flex:none;max-width:45%;field-sizing:content;font:inherit;color:var(--label);background:transparent;border:0;cursor:pointer}
+/* what a clean found: layers, pins, the sheet of one object */
+.laypop{position:absolute;display:none;flex-direction:column;gap:2px;padding:8px;border-radius:24px;z-index:5;width:236px}
+.laypop.on{display:flex}
+.maptools .rbtn[hidden]{display:none}
+.laypop button{display:flex;align-items:center;gap:10px;height:44px;padding:0 10px;border-radius:14px;font-size:14px;font-weight:600;color:var(--label);text-align:left}
+.laypop button small{margin-left:auto;font-size:12.5px;font-weight:500;color:var(--label2);white-space:nowrap}
+.laypop button i{width:12px;height:12px;border-radius:50%;flex:none;border:2px solid currentColor;opacity:.55}
+.laypop button[aria-pressed="true"] i{background:var(--accent);border-color:var(--accent);opacity:1}
+.laypop button:disabled{opacity:.45}
+.laypop .key{display:flex;gap:10px;flex-wrap:wrap;padding:4px 10px 6px;font-size:12px;font-weight:600;color:var(--label2)}
+.laypop .key span::before{content:"";display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle;background:var(--c)}
+.find{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);display:none;gap:14px;align-items:center;padding:10px;border-radius:24px;z-index:6;width:min(430px,calc(100% - 12px));box-sizing:border-box;color:var(--co-label)}
+.find.on{display:flex}
+.find::before{background:linear-gradient(var(--co-fill),var(--co-fill))!important;-webkit-backdrop-filter:blur(30px) saturate(1.8)!important;backdrop-filter:blur(30px) saturate(1.8)!important}
+.find .ph{flex:none;width:168px;aspect-ratio:4/3;border-radius:16px;overflow:hidden;display:grid;place-items:center;text-align:center;font-size:12.5px;font-weight:500;color:var(--co-label2);background:rgba(118,118,128,.22);padding:0}
+.find .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.find .fd{min-width:0;flex:1}
+.find .fd b{display:block;font-size:16px;font-weight:700}
+.find .fd small{display:block;margin-top:2px;font-size:13px;font-weight:500;color:var(--co-label2)}
+.find .nav span{white-space:nowrap}.find.up{bottom:auto;top:6px}.phone .find .ph{width:132px}
+.find .nav{display:flex;align-items:center;gap:2px;margin:6px 0 0 -10px;font-size:13px;font-weight:600;color:var(--co-label2)}
+.find .nav button,.find .x{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--co-label2);font-size:22px}
+.find .x{align-self:flex-start}
+.find.big{flex-direction:column;align-items:stretch}.find.big .ph{width:100%}.find.big .x{position:absolute;right:12px;top:12px;background:rgba(0,0,0,.45);color:#fff}
 .setup{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:15px;line-height:1.5;color:var(--label2)}
 .setup b{color:var(--label)}
 
@@ -403,6 +432,9 @@ svg.g{width:20px;height:20px;flex:none;fill:currentColor}
 .nrow{display:flex;align-items:center;gap:14px;min-height:60px;border-radius:30px;padding:8px 20px}
 .nrow .dot{width:10px;height:10px;border-radius:50%;flex:none;background:currentColor}
 .nrow div{flex:1;min-width:0}
+.nrst{flex:none;min-height:44px;padding:0 16px;margin-right:-10px;border:0;border-radius:22px;background:var(--fill);color:inherit;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.nrst.arm{background:#C62828;color:#fff}
+.nrst.send{opacity:.6}
 .nrow b{display:block;font-size:16px;font-weight:700}
 .nrow select{flex:none;max-width:55%;min-height:44px;font:inherit;font-size:16px;font-weight:600;color:var(--label);background:transparent;border:0;cursor:pointer;text-align:right;text-align-last:right}
 .nrow select option{color:#000;background:#fff}
@@ -417,9 +449,40 @@ svg.g{width:20px;height:20px;flex:none;fill:currentColor}
 .empty{border-radius:30px;padding:28px 26px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .empty b{font-size:19px;font-weight:700}
 .empty span{font-size:14px;font-weight:500;color:var(--label2);line-height:1.45}
-.sched{display:flex;align-items:center;gap:8px;margin:16px 6px 4px;font-size:14.5px;color:var(--label2);font-weight:500}
+.sched{display:flex;align-items:center;gap:8px;margin:16px 6px 4px;font-size:14.5px;color:var(--label2);font-weight:500;width:calc(100% - 12px);min-height:44px;text-align:left}
 .sched svg.g{width:17px;height:17px}
 .sched b{color:var(--label);font-weight:650}
+.sched .chev{margin-left:auto;transition:transform .2s}
+.sched[aria-expanded="true"] .chev{transform:rotate(90deg)}
+/* schedules: the Schedule line opens the list and the form under it */
+.sk{display:flex;flex-direction:column;gap:10px;margin:6px 0 8px}
+.sk:empty{display:none}
+.skrow{display:flex;align-items:center;gap:10px;min-height:68px;border-radius:26px;padding:10px 10px 10px 20px}
+.skrow .sct b{font-size:17px}
+.skrow .sct small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skrow.off .sct{opacity:.6}
+.sw{position:relative;width:51px;height:31px;border-radius:16px;background:var(--fill);flex:none}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:transform .2s}
+.sw[aria-checked="true"]{background:var(--green)}
+.sw[aria-checked="true"]::after{transform:translateX(20px)}
+.skb{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--label2)}
+.skb.arm{color:#fff;background:var(--red)}
+.skadd{align-self:flex-start;color:var(--label)}
+.skf{border-radius:26px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;font-size:14.5px;font-weight:500}
+.skf>b{font-size:17px;font-weight:700}
+.skf label,.skf .skl{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px}
+.skf select,.skf input[type=time]{font:inherit;color:var(--label);background:var(--fill);border:0;border-radius:10px;padding:6px 10px;min-height:36px;max-width:60%;-webkit-user-select:auto;user-select:auto}
+.skf select option{color:#000}
+.skf small{color:var(--label2);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:36px;min-width:44px;padding:0 13px;border-radius:18px;background:var(--fill);color:var(--label);font-size:14px;font-weight:600}
+.chip[aria-pressed="true"]{background:var(--tint);color:#fff}
+.skacts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.skacts .lg{height:44px}
+.skn{font-size:13.5px;font-weight:500;color:var(--label2);margin:0 6px;line-height:1.4}
+.skn:empty{display:none}
+.lg.skrow::before,.lg.skf::before{background:var(--fill);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.lg.skrow::after,.lg.skf::after{display:none}
 .phsh{display:none}
 
 /* phone tab bar */
@@ -467,7 +530,7 @@ svg.g{width:20px;height:20px;flex:none;fill:currentColor}
 .phone .pane{top:66px;left:14px;right:14px;bottom:14px}
 .phone .maptools{gap:8px}
 .phone .maptools .rbtn{width:44px;height:44px}
-.phone .pfoot .f2{display:none}
+.phone .pfoot .f2{display:none}.phone .pfoot .hist{max-width:68%}
 .phone .callout{height:52px}
 .phone .callout b{font-size:15px}
 .phone .callout .go{height:44px;padding:0 16px}
@@ -574,6 +637,7 @@ const ICON = {
   heart: '<path d="M12 21.2c-.3 0-.6-.1-.8-.3C5.6 16.2 2 12.9 2 8.6A5.3 5.3 0 0 1 7.3 3.3c1.9 0 3.6 1 4.7 2.5a5.7 5.7 0 0 1 4.7-2.5A5.3 5.3 0 0 1 22 8.6c0 4.3-3.6 7.6-9.2 12.3-.2.2-.5.3-.8.3z"/>',
   spark: '<path d="M10 2.5c.3 0 .5.2.6.5l1.1 3.6a5 5 0 0 0 3.3 3.3l3.6 1.1c.6.2.6 1 0 1.2L15 13.3a5 5 0 0 0-3.3 3.3l-1.1 3.6c-.2.6-1 .6-1.2 0l-1.1-3.6a5 5 0 0 0-3.3-3.3L1.4 12.2c-.6-.2-.6-1 0-1.2L5 9.9a5 5 0 0 0 3.3-3.3L9.4 3c.1-.3.3-.5.6-.5zM18.6 1.2c.2 0 .3.1.4.3l.5 1.6a2 2 0 0 0 1.3 1.3l1.6.5c.4.1.4.6 0 .7l-1.6.5a2 2 0 0 0-1.3 1.3l-.5 1.6c-.1.4-.6.4-.7 0l-.5-1.6a2 2 0 0 0-1.3-1.3l-1.6-.5c-.4-.1-.4-.6 0-.7l1.6-.5a2 2 0 0 0 1.3-1.3l.5-1.6c0-.2.2-.3.3-.3z"/>',
   moon: '<path d="M12.6 2.2A7.8 7.8 0 1 0 17.8 13 6.4 6.4 0 0 1 12.6 2.2z"/>',
+  layers: '<path d="M10 2.6 2.8 6.5 10 10.4l7.2-3.9z"/><path d="m3 10 7 3.8 7-3.8M3 13.4l7 3.8 7-3.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
   zone: '<path d="M3 6.2V4.6C3 3.7 3.7 3 4.6 3h1.6M13.8 3h1.6c.9 0 1.6.7 1.6 1.6v1.6M17 13.8v1.6c0 .9-.7 1.6-1.6 1.6h-1.6M6.2 17H4.6c-.9 0-1.6-.7-1.6-1.6v-1.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><rect x="7" y="7" width="6" height="6" rx="1.3"/>',
   pin: '<path d="M10 1.6a6.2 6.2 0 0 1 6.2 6.2c0 4.3-4.6 8.6-5.5 9.6a.9.9 0 0 1-1.4 0c-.9-1-5.5-5.3-5.5-9.6A6.2 6.2 0 0 1 10 1.6zm0 3.9a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6z" fill-rule="evenodd"/>',
   vol: '<path d="M9.3 3.3c.6-.5 1.5-.1 1.5.7v12c0 .8-.9 1.2-1.5.7L5.6 13.6H3.4c-.8 0-1.4-.6-1.4-1.4V7.8c0-.8.6-1.4 1.4-1.4h2.2z"/><path d="M13.4 6.6a4.6 4.6 0 0 1 0 6.8M15.6 4.4a7.8 7.8 0 0 1 0 11.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
@@ -582,6 +646,10 @@ const ICON = {
   mic: '<path d="M10 2a2.8 2.8 0 0 1 2.8 2.8v4.6a2.8 2.8 0 0 1-5.6 0V4.8A2.8 2.8 0 0 1 10 2z"/><path d="M5 9.4a5 5 0 0 0 10 0M10 14.6v3.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
   photo: '<path d="M7.4 3.5h5.2l1.2 1.8h1.9c1 0 1.8.8 1.8 1.8v7.1c0 1-.8 1.8-1.8 1.8H4.3c-1 0-1.8-.8-1.8-1.8V7.1c0-1 .8-1.8 1.8-1.8h1.9zM10 7.6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" fill-rule="evenodd"/>',
   video: '<path d="M2.5 5.5c0-.8.7-1.5 1.5-1.5h8c.8 0 1.5.7 1.5 1.5v9c0 .8-.7 1.5-1.5 1.5H4c-.8 0-1.5-.7-1.5-1.5zm12 2.6 3-2c.5-.3 1 .1 1 .6v6.6c0 .5-.5.9-1 .6l-3-2z"/>',
+  chev: '<path d="M7.3 4.3a1 1 0 0 1 1.4 0l5 5a1 1 0 0 1 0 1.4l-5 5a1 1 0 0 1-1.4-1.4l4.3-4.3-4.3-4.3a1 1 0 0 1 0-1.4z"/>',
+  edit: '<path d="M13.6 2.9a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8l-9 9-3.9.9a.6.6 0 0 1-.7-.7l.9-3.9z"/>',
+  trash: '<path d="M8 2.5h4a1 1 0 0 1 1 1V4h3.2a.9.9 0 0 1 0 1.8H3.8a.9.9 0 0 1 0-1.8H7v-.5a1 1 0 0 1 1-1zM5 7.2h10l-.7 9.1c-.1.9-.8 1.5-1.7 1.5H7.4c-.9 0-1.6-.6-1.7-1.5z"/>',
+  plus: '<path d="M10 3.5c.6 0 1 .4 1 1V9h4.5a1 1 0 0 1 0 2H11v4.5a1 1 0 0 1-2 0V11H4.5a1 1 0 0 1 0-2H9V4.5c0-.6.4-1 1-1z"/>',
   close: '<path d="M5.3 5.3a1 1 0 0 1 1.4 0L10 8.6l3.3-3.3a1 1 0 1 1 1.4 1.4L11.4 10l3.3 3.3a1 1 0 0 1-1.4 1.4L10 11.4l-3.3 3.3a1 1 0 0 1-1.4-1.4L8.6 10 5.3 6.7a1 1 0 0 1 0-1.4z"/>',
 };
 const svg = (k, vb = 20, st = "") => `<svg class="g" viewBox="0 0 ${vb} ${vb}"${st ? ` style="${st}"` : ""} aria-hidden="true">${ICON[k]}</svg>`;
@@ -606,7 +674,92 @@ const nice = (n) => (n ? n.charAt(0) + n.slice(1).toLowerCase() : "");
 // mop washing rows on the Care pane: [entity suffix, domain, label]. A row shows only while its entity is available
 const WASH = [["self_clean_enabled", "switch", "Wash mops automatically"], ["self_clean_frequency", "select", "How often"],
   ["self_clean_area", "number", "Wash after"], ["self_clean_time", "number", "Wash after"]];
+// what the robot recognises: the vendor app's groups and names; 166 and 207 the app does not name [observed: photos, r9419h]
+const FOUND_N = { 128: "Base", 129: "Scale", 130: "Thread", 131: "Cable", 132: "Toy", 133: "Shoes", 134: "Socks", 135: "Pet waste", 136: "Bin", 137: "Fabric", 138: "Power strip", 139: "Stain", 142: "Object", 158: "Pet", 163: "Cleaning tool", 166: "Bowl", 169: "Stain", 200: "Blocked area", 201: "Furniture it can get stuck on", 202: "Stain it could not clean", 204: "Furniture leg", 205: "Large particles", 206: "Dried stain", 207: "Pet bed", 209: "Food bowl", 210: "Pet bed", 214: "Stain, cleaned", 215: "Stain, skipped", 216: "Dried stain, cleaned", 217: "Large particles, cleaned", 225: "Hair", 226: "Paper", 228: "Hair, cleaned" };
+const MISS_N = { virtual_wall: "Behind a virtual wall", door_or_threshold: "Closed door or threshold", obstacle: "Blocked by an object", low_obstacle: "Blocked by a low object", carpet: "Carpet in the way", too_low: "Too low to get under", step_too_high: "Step too high", threshold_failed: "Could not cross the threshold" };
+const foundGroup = (t) => (t === 200 ? "miss" : t === 158 ? "pet" : [166, 207, 209, 210].includes(t) ? "petx" : [135, 139, 169, 202, 205, 206, 214, 215, 216, 217, 225, 228].includes(t) ? "dirt" : "obj");
+const foundName = (f) => (f.miss ? `Missed: ${MISS_N[f.miss] || "not reached"}` : FOUND_N[f.type] || "Object");
+const FOUND_C = { pet: "#BF5AF2", petx: "#BF5AF2", dirt: "#C77700", obj: "#0A84FF", miss: "#FF453A" };
+const PAW = '<circle cx="5" cy="9" r="2"/><circle cx="8.4" cy="5.4" r="2"/><circle cx="12.4" cy="5.6" r="2"/><circle cx="15.4" cy="9.4" r="2"/><path d="M10.2 9.4c2.6 0 5 3 5 5.200 0 1.500-1.200 2.200-2.500 2-1-.1-1.600-.500-2.500-.500s-1.500.400-2.500.500c-1.300.200-2.500-.500-2.500-2 0-2.200 2.400-5.200 5-5.200z"/>';
+const FOUND_I = { pet: PAW, petx: '<path d="M3 9h14l-1.600 6.200a1.500 1.500 0 0 1-1.400 1H6a1.500 1.500 0 0 1-1.400-1z"/>', dirt: '<path d="M10 3c2.600 3.300 4.600 5.800 4.600 8.400a4.600 4.600 0 0 1-9.200 0C5.400 8.800 7.400 6.300 10 3z"/>', obj: '<circle cx="10" cy="10" r="3.600"/>', miss: '<path d="M8.700 3.500h2.600l-.4 8h-1.800z"/><circle cx="10" cy="14.800" r="1.500"/>' };
+const SUCK_N = ["Quiet", "Standard", "Strong", "Max"], SUCK_C = ["#64D2FF", "#30D158", "#FF9F0A", "#FF375F"];
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ---------- cleaning schedules (8.2, docs/EXTRAS.md §3.4-3.8) ----------
+// The add-on publishes every entry decoded (sensor.<prefix>_schedules, attribute `schedules`), with names for suction,
+// route and cleaning type; its write routes (the rest_commands of docs/ha/mova_schedules.yaml) take numbers. The card
+// makes and changes whole-house, rooms and shortcut schedules; the other kinds it only switches and deletes.
+const SK_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; // 0 = Sunday, as the add-on counts them
+const SK_SUCTION = [[0, "Quiet"], [1, "Standard"], [2, "Turbo"], [3, "Max"]];
+const SK_ROUTE = [[1, "Standard"], [2, "Intensive"], [3, "Deep"], [4, "Quick"]];
+const SK_WATER = [[5, "Low"], [16, "Medium"], [27, "High"]]; // the robot's 1..32 scale, as the add-on's map page
+const SK_HOUSE = [[1, "Vacuum"], [2, "Vacuum and mop"], [3, "Mop"], [4, "Mop after vacuum"]];
+const SK_ROOM = [[0, "Vacuum"], [1, "Mop"], [2, "Vacuum and mop"], [3, "Mop after vacuum"]];
+const SK_PASSES = [[1, "1 pass"], [2, "2 passes"], [3, "3 passes"]];
+const SK_NAME = { suction: { Quiet: 0, Standard: 1, Turbo: 2, Max: 3 }, route: { Standard: 1, Intensive: 2, Deep: 3, Quick: 4 },
+  house: { vacuum: 1, vacuum_and_mop: 2, mop: 3, mop_after_vacuum: 4 }, room: { vacuum: 0, mop: 1, vacuum_and_mop: 2, mop_after_vacuum: 3 } };
+const SK_KIND = { "whole-house": "house", rooms: "rooms", quick: "shortcut" }; // decoded type -> request kind
+const SK_SET = ["suction", "water", "times", "clean_type", "route"]; // one room's settings
+function skNew() {
+  return { id: null, kind: "house", time: "09:00", days: [1, 2, 3, 4, 5], enabled: true,
+    house: { suction: 1, route: 1, water: 16, clean_type: 2, times: 1 },
+    rooms: [], pick: [], set: { suction: 1, water: 16, times: 1, clean_type: 2, route: 1 }, touched: [], shortcut: null };
+}
+// a name back to its number; a number the add-on had no name for stays a number
+function skNum(names, v) { return typeof v === "number" ? v : Object.prototype.hasOwnProperty.call(names, v) ? names[v] : null; }
+// A decoded entry as the card's form, or null when the card does not edit it (its kind, or enable 3: invalid).
+// rooms: each room's own settings as read; set: the settings shown, first those of the first room; touched: the
+// settings changed in the form, which then apply to every ticked room.
+function schedFromEntry(d) {
+  const kind = d && d.enable !== 3 ? SK_KIND[d.type] : undefined;
+  if (!kind) return null;
+  const s = d.settings || {}, f = skNew();
+  Object.assign(f, { id: d.id, kind, time: d.time, days: (d.days || []).slice(), enabled: !!d.enabled });
+  if (kind === "house") {
+    f.house = { suction: skNum(SK_NAME.suction, s.suction), route: skNum(SK_NAME.route, s.route), water: s.water,
+      clean_type: skNum(SK_NAME.house, s.clean_type), times: s.times };
+  } else if (kind === "rooms") {
+    f.rooms = (s.rooms || []).map((r) => ({ room: r.room, suction: skNum(SK_NAME.suction, r.suction), water: r.water, times: r.times,
+      clean_type: skNum(SK_NAME.room, r.clean_type), route: skNum(SK_NAME.route, r.route) }));
+    f.pick = f.rooms.map((r) => r.room);
+    if (f.rooms.length) SK_SET.forEach((k) => { f.set[k] = f.rooms[0][k]; });
+  } else {
+    f.shortcut = s.command_id;
+  }
+  return f;
+}
+// The body of POST /api/extras/schedule (EXTRAS §3.6); id only when an entry is replaced.
+function schedBody(f) {
+  const body = { time: f.time, days: f.days.slice().sort((a, b) => a - b), enabled: !!f.enabled, kind: f.kind };
+  if (f.id != null) body.id = f.id;
+  if (f.kind === "house") ["suction", "route", "water", "clean_type", "times"].forEach((k) => { body[k] = f.house[k]; });
+  else if (f.kind === "rooms") body.rooms = f.pick.map((id) => {
+    const old = f.rooms.find((r) => r.room === id), r = { room: id };
+    SK_SET.forEach((k) => { r[k] = old && !f.touched.includes(k) ? old[k] : f.set[k]; });
+    return r;
+  });
+  else body.shortcut = f.shortcut;
+  return body;
+}
+function skDays(days) {
+  const d = (days || []).slice().sort((a, b) => a - b).join();
+  return !d ? "Once" : d === "0,1,2,3,4,5,6" ? "Every day" : d === "1,2,3,4,5" ? "Weekdays" : d === "0,6" ? "Weekends" : days.slice().sort((a, b) => a - b).map((i) => SK_DAYS[i]).join(" ");
+}
+const skLabel = (opts, v) => (opts.find(([n]) => n === v) || [v, typeof v === "number" ? `Level ${v}` : String(v ?? "?")])[1];
+// [title, detail] of a decoded entry; room(id) and shortcut(id) give names
+function schedLine(d, room, shortcut) {
+  if (!d || d.type === "unknown" || !d.time) return ["Schedule", "The add-on cannot read this one"];
+  const s = d.settings || {}, title = `${d.time} · ${skDays(d.days)}`;
+  switch (d.type) {
+    case "whole-house": return [title, `Whole house · ${s.suction} · ${String(s.clean_type).replace(/_/g, " ")}`];
+    case "rooms": return [title, (s.rooms || []).map((r) => room(r.room)).join(", ")];
+    case "quick": return [title, `Shortcut · ${shortcut(s.command_id)}`];
+    case "zones": return [title, `${(s.zones || []).length} zone${(s.zones || []).length === 1 ? "" : "s"}`];
+    case "cleangenius": return [title, `CleanGenius${(s.rooms || []).length ? " · " + s.rooms.map(room).join(", ") : ""}`];
+    default: return [title, String(d.type)];
+  }
+}
+
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 let NOISE = null;
 function noiseCanvas() {
@@ -674,8 +827,19 @@ function buildModel(cfg) {
   const quads = (l) => (Array.isArray(l) ? l : []).filter((q) => Array.isArray(q) && q.length >= 4 && q.slice(0, 4).every((v) => Number.isFinite(+v))).map((q) => q.slice(0, 4).map(Number));
   const cells = (b) => (b && Array.isArray(b.runs) && [b.grid, b.left, b.top].every((v) => Number.isFinite(+v))
     ? { g: +b.grid, l: +b.left, t: +b.top, runs: b.runs.filter((r) => Array.isArray(r) && r.slice(0, 3).length === 3 && r.slice(0, 3).every((v) => Number.isFinite(+v))).map((r) => r.slice(0, 3).map(Number)) } : null);
-  return { map_id: p.map_id, rooms, doors: p.doors || [], furniture, charger: p.charger || null, minX, maxX, minY, maxY, HW: maxX - minX, HH: maxY - minY,
+  return { uid: (buildModel.n = (buildModel.n || 0) + 1), map_id: p.map_id, rooms, doors: p.doors || [], furniture, charger: p.charger || null, minX, maxX, minY, maxY, HW: maxX - minX, HH: maxY - minY,
     noGo: quads(p.no_go), noMop: quads(p.no_mop), vwalls: quads(p.virtual_walls), blocked: cells(p.blocked), carpet: cells(p.carpet), rugs: quads(p.rugs) };
+}
+
+// The plan of a map the card fetched itself (GET /api/map): what card/export_plan.py makes of it. null without walls or outline.
+function planOf(b) {
+  const fp = b && b.map && (b.outline || b.floor_plan); if (!fp || !Array.isArray(fp.rooms)) return null;
+  const type = (raw) => (Array.isArray(raw) ? raw[0] : raw && raw.type) || 0;
+  const polys = new Map(fp.rooms.map((r) => [r.id, r.walls.filter((w) => w.x0 !== w.x1 || w.y0 !== w.y1).map((w) => [w.x0, w.y0, type(w.raw)])]));
+  const rooms = (b.rooms || []).filter((r) => !r.hidden && polys.has(r.id)).map((r) => ({ id: r.id, name: r.name, type: r.type, material: r.material, direction: r.direction, poly: polys.get(r.id), label: [r.x, r.y] }));
+  if (polys.has(0)) rooms.unshift({ id: 0, name: rooms.length ? "New floor" : "No rooms yet", poly: polys.get(0) }); // floor that is in no room yet
+  return { map_id: b.map_id, rooms, doors: (fp.doors || []).map((d) => [d.x0, d.y0, d.x1, d.y1]), furniture: (b.furniture || []).filter((f) => !f.hidden), charger: b.charger,
+    no_go: b.no_go, no_mop: b.no_mop, virtual_walls: b.walls, rugs: [...(b.carpets || []).map((c) => c.box).filter(Boolean), ...(b.carpets_found || [])], blocked: b.blocked, carpet: b.carpet };
 }
 
 // ---------- plan drawing (the mockup's lit model), parametrized by the model ----------
@@ -1103,9 +1267,13 @@ const HTML = `
         </div>
         <div class="maptools">
           <button class="lg round rbtn" data-act="zone" aria-label="Zone clean: draw a rectangle on the plan" aria-pressed="false">${svg("zone")}</button>
+          <button class="lg round rbtn" data-act="layers" aria-label="Map layers" aria-expanded="false" hidden>${svg("layers")}</button>
           <button class="lg round rbtn" data-act="locate" data-pk="locate" aria-label="Locate robot">${svg("pin")}</button>
           <button class="lg round rbtn" data-act="vol" aria-label="Robot volume" aria-expanded="false">${svg("vol")}</button>
         </div>
+        <div class="lg laypop" role="group" aria-label="Map layers"></div>
+        <div class="lg find" role="dialog" aria-label="Found by the robot"></div>
+        <div class="lg floors" role="group" aria-label="Floor"></div>
         <div class="lg volpop" role="dialog" aria-label="Robot volume"><span>Volume</span><input type="range" min="0" max="100" step="1" aria-label="Robot volume"><b></b></div>
         <div class="lg banner" role="status">Plan out of date<span class="more">: export it again</span></div>
         <div class="hint t">Drag a rectangle on the plan</div>
@@ -1133,7 +1301,7 @@ const HTML = `
         </div>
       </div>
     </div>
-    <div class="pane shorts"><div class="shlist"></div><div class="sched t"></div></div>
+    <div class="pane shorts"><div class="shlist"></div><button class="sched t" data-act="sk" aria-expanded="false"></button><div class="sk"></div></div>
     <div class="pane care">
       <div class="ctitle t"><b>Consumables</b><span>Remaining life</span></div>
       <div class="rings"></div>
@@ -1142,7 +1310,7 @@ const HTML = `
       <div class="washbox" hidden><div class="ctitle t" style="margin-top:20px"><b>Mop washing</b><span>During a clean</span></div><div class="nlist washset"></div></div>
       <div class="ctitle t" style="margin-top:20px"><b>Next care</b><span>Lowest first</span></div>
       <div class="nlist"></div>
-      <div class="phsh"><div class="ctitle t" style="margin-top:20px"><b>Shortcuts</b></div><div class="shlist"></div><div class="sched t"></div></div>
+      <div class="phsh"><div class="ctitle t" style="margin-top:20px"><b>Shortcuts</b></div><div class="shlist"></div><button class="sched t" data-act="sk" aria-expanded="false"></button><div class="sk"></div></div>
     </div>
   </section>
 
@@ -1197,8 +1365,11 @@ class MovaGlassCard extends HTMLElement {
     };
     Object.keys(TANKS).forEach((k) => { if (k !== "mop_pad") this._e[k] = id("sensor", k); });
     WASH.forEach(([k, d]) => { this._e[k] = id(d, k); });
-    CARE.forEach(([k]) => { this._e[k] = id("sensor", `${k}_left`); this._e[k + "_h"] = id("sensor", `${k}_time_left`); });
-    this._M = buildModel(config); this._zKey = null;
+    CARE.forEach(([k]) => { this._e[k + "_rst"] = id("button", `reset_${k.replace("_dirty", "")}`); this._e[k] = id("sensor", `${k}_left`); this._e[k + "_h"] = id("sensor", `${k}_time_left`); });
+    // every floor the card has a plan of, the plan: one first, then those _loadFloors() adds; _M is the floor on screen, _robM() the one the robot is on
+    const own = buildModel(config), more = (Array.isArray(config.floors) ? config.floors : []).filter((f) => f && f.plan).map((f) => ({ M: buildModel(f), name: f.name, cfg: f }));
+    this._F = own ? [{ M: own, name: config.floor_name, cfg: config }, ...more].filter((f) => f.M).map((f) => ({ M: f.M, name: f.name || `Map ${f.M.map_id}`, gen: !f.name, cfg: f.cfg })) : []; // gen: the robot's own name for it is better
+    this._Fc = this._F; this._flKey = null; this._flT = 0; clearTimeout(this._flW); this._flW = null; this._saved = null; this._M = own; this._zKey = null; this._fl = null;
     this._planKey = null; this._sel = []; this._zone = null;
     if (this._root) this._full();
   }
@@ -1240,7 +1411,9 @@ class MovaGlassCard extends HTMLElement {
   ok(k) { return !BAD.has(this.sv(k)); }
   num(k) { const v = parseFloat(this.sv(k)); return Number.isFinite(v) ? v : null; }
   attr(k, a) { const s = this.st(k); return s && s.attributes ? s.attributes[a] : undefined; }
-  roomName(id, fallback) { const r = this._M && this._M.rooms.find((x) => x.id === +id); if (r) return r.name; const n = this._cfg.room_names || {}; return n[id] || n[String(id)] || nice(fallback || (id != null ? `Room ${id}` : "")); }
+  _floorOf(id) { return id == null ? null : (this._F || []).find((f) => String(f.M.map_id) === String(id)) || null; }
+  _robM() { const f = this._floorOf(this.attr("map", "map_id")) || (this._F || [])[0]; return f ? f.M : null; } // room ids mean something on the robot's own floor only
+  roomName(id, fallback) { const M = this._robM(), r = M && M.rooms.find((x) => x.id === +id); if (r) return r.name; const n = this._cfg.room_names || {}; return n[id] || n[String(id)] || nice(fallback || (id != null ? `Room ${id}` : "")); }
   get online() { return this.ok("vac"); }
   call(pk, domain, service, data, target) {
     if (!this._hass || !this.online || (pk && this._pend[pk])) return false; // a second tap while sending is ignored
@@ -1267,6 +1440,7 @@ class MovaGlassCard extends HTMLElement {
       this.$$("feImage.lm").forEach((e) => e.setAttribute("href", lensMap(+e.dataset.band)));
     }
     scr.addEventListener("click", (ev) => this._click(ev));
+    scr.addEventListener("change", (ev) => { const el = ev.target; if (el && el.closest && el.closest(".sk")) this._skChange(el); });
     this.$$(".ptabs button").forEach((b) => b.addEventListener("click", () => this._setTab(b.dataset.tab)));
     this.$$(".tabbar .tab").forEach((b) => b.addEventListener("click", () => this._setPtab(b.dataset.ptab)));
     this.$$(".pane").forEach((p) => p.addEventListener("scroll", () => this._fade(p), { passive: true }));
@@ -1499,7 +1673,7 @@ class MovaGlassCard extends HTMLElement {
     return ["Start", "start", "play"];
   }
   _dock(ph) {
-    const on = this.online, M = this._M;
+    const on = this.online, M = this._robM();
     const [label, , icon] = this._primary(ph), st = this.$(".start");
     st.querySelector("b").textContent = label; st.querySelector(".orb").innerHTML = svg(icon, 20, "width:18px;height:18px");
     const rid = this.attr("room", "room_id"), room = this.ok("room") && rid != null ? this.roomName(rid, this.attr("room", "room_name")) : "";
@@ -1555,14 +1729,21 @@ class MovaGlassCard extends HTMLElement {
       case "home": this.call("home", "vacuum", "return_to_base", {}, vac); break;
       case "locate": this.call("locate", "vacuum", "locate", {}, vac); break;
       case "mode": if (b.dataset.o !== this._modeKey()) this.call("mode:" + b.dataset.o, "select", "select_option", { option: b.dataset.o }, { entity_id: E.mode }); break;
+      case "creset": this._careReset(b.dataset.k); break;
       case "wash": this.call("wash", "button", "press", {}, { entity_id: E.btnWash }); break;
       case "dry": this.call("dry", "button", "press", {}, { entity_id: E.btnDry }); break;
       case "empty": this.call("empty", "button", "press", {}, { entity_id: E.btnEmpty }); break;
       case "dnd": if (this.ok("dnd")) this.call("dnd", "switch", this.sv("dnd") === "on" ? "turn_off" : "turn_on", {}, { entity_id: E.dnd }); break;
       case "vol": { const p = this.$(".volpop"), open = !p.classList.contains("on"); p.classList.toggle("on", open); b.setAttribute("aria-expanded", open); this._update(true); break; }
       case "zone": this._zoneMode(!this._zoning); break;
+      case "layers": { const p = this.$(".laypop"), open = !p.classList.contains("on"); p.classList.toggle("on", open); b.setAttribute("aria-expanded", open); this._layMenu(); this._placeTools(); break; }
+      case "layer": { const L = this._lay, k = b.dataset.k; L[k] = !L[k]; try { localStorage.setItem("mova-glass-layers", JSON.stringify(L)); } catch (e) { /* private mode */ } if (!L.found) this._find(null); this._layMenu(); this._update(true); break; }
+      case "find": this._find(b.dataset.i === "" ? null : +b.dataset.i); break;
+      case "findbig": this.$(".find").classList.toggle("big"); break;
       case "unsel": this._sel = []; this._zone = null; this._update(true); break;
+      case "floor": this._goFloor(b.dataset.id); break;
       case "clean":
+        if (this._away) break;
         if (this._zone) {
           const z = this._zone, box = [Math.min(z[0], z[2]), Math.min(z[1], z[3]), Math.max(z[0], z[2]), Math.max(z[1], z[3])].map(Math.round);
           if (this.call("clean", "vacuum", "send_command", { command: "clean_zone", params: { zones: [box] } }, vac)) { this._zone = null; this._zoneMode(false); }
@@ -1576,6 +1757,7 @@ class MovaGlassCard extends HTMLElement {
       case "photo": this._photo(); break;
       case "dstop": this._joyEnd(true); break;
       case "run": this.call("run:" + b.dataset.id, "vacuum", "send_command", { command: "start_shortcut", params: { id: +b.dataset.id } }, vac); break;
+      default: if (/^sk/.test(b.dataset.act)) this._skClick(b.dataset.act, b);
     }
   }
 
@@ -1601,7 +1783,10 @@ class MovaGlassCard extends HTMLElement {
       const moved = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
       if (this._zoning) { if (moved < 8) this._zone = null; this._update(true); return; }
       if (moved > 10) return;
-      const [x, y] = this._PW(...d.b), room = this._M.rooms.find((r) => inPoly(x, y, r.poly));
+      const pin = this._pinAt(...d.b); if (pin != null) { this._find(pin); return; }
+      if (this._fi != null) this._find(null);
+      if (this._away) return; // room ids repeat between floors: a tap here would clean another room
+      const [x, y] = this._PW(...d.b), room = this._M.rooms.find((r) => r.id > 0 && inPoly(x, y, r.poly)); // 0: floor that is in no room yet
       if (!room) { this._sel = []; } else { const i = this._sel.indexOf(room.id); i >= 0 ? this._sel.splice(i, 1) : this._sel.push(room.id); }
       this._update(true);
     });
@@ -1622,23 +1807,90 @@ class MovaGlassCard extends HTMLElement {
     if (Date.now() - (this._afterT || 0) < 600000) done = null; // the robot lists rooms as done after the sweep pass, before the mop pass (and before some are swept); between the passes the mode reads "Sweeping" for a while
     return { mapId: this.attr("map", "map_id"), rooms, pos: pos && Number.isFinite(+pos.x) ? pos : null, done: Array.isArray(done) ? done.map(Number) : [] };
   }
+  // The floor on screen: the one picked, else the picked clean's (its own map when that is no floor now), else the robot's.
+  _pickFloor(cleaning) {
+    if (cleaning) this._fl = null;
+    const H = this._ht, rec = H && H.rec, trk = this._hsel && this._tmap ? this._tmap.get(+this._hsel) : null, own = rec && this._fl == null ? H.M : null;
+    const f = own ? { M: own } : this._floorOf(this._fl) || this._floorOf(rec ? rec.map_id : trk) || this._floorOf(this.attr("map", "map_id")) || (this._F || [])[0];
+    if (f && f.M !== this._M) { this._M = f.M; this._sel = []; this._zone = null; if (this._zoning) { this._zoning = false; this.$(".screen").classList.remove("zoning"); this.$('[data-act="zone"]').setAttribute("aria-pressed", false); } }
+    this._own = !!own;
+    // what is loaded belongs to a map the card does not have: a past clean's, or the latest clean when that was on another floor
+    const M = this._M, last = this._tracks && this._tmap ? this._tmap.get(this._tracks[0]) : null, not = (id) => String(id) !== String(M.map_id);
+    this._off = !M || own ? false : rec ? not(rec.map_id) && (!this._mapNo || (rec.saved_maps || []).some((id) => String(id) === String(rec.map_id))) : !this._hsel && !cleaning && last != null && not(last);
+  }
+  // The robot's saved maps from the add-on (rest_command.mova_map): the floors the config has no plan of. Again when a map changes.
+  async _loadFloors() {
+    const r0 = this.attr("map", "rooms"), key = [this.attr("map", "map_id"), this.attr("map", "updated_at"), r0 && typeof r0 === "object" ? Object.values(r0).map((r) => r && r.name).join() : ""].join("|");
+    if (this._mapNo || this._flBusy || this._flKey === key || !this._tracks || this._flW) return;
+    const wait = (this._flT || 0) + (this._flFail ? 5000 * 2 ** Math.min(this._flFail, 8) : 15000) - Date.now();
+    if (wait > 0) { this._flW = setTimeout(() => { this._flW = null; if (this.isConnected) this._update(true); }, wait); return; } // nothing else may change meanwhile
+    this._flBusy = true; this._flT = Date.now();
+    const cfg = this._cfg, r = await this._rest("mova_map", {}), maps = r.ok && Array.isArray(r.body.maps) ? r.body.maps : null, out = [];
+    for (const m of maps || []) {
+      const had = this._Fc.find((f) => String(f.M.map_id) === String(m.map_id));
+      if (had && had.gen && m.name) had.name = m.name;
+      if (had && !m.selected) continue;
+      const b = m.selected ? r.body : (await this._rest("mova_map", { map: +m.map_id })).body, plan = String(b.map_id) === String(m.map_id) && planOf(b); // an add-on without ?map= answers with the selected one
+      const ids = (rooms) => rooms.map((q) => q.id).filter((id) => id > 0).sort().join();
+      if (had && (!plan || ids(plan.rooms) === ids(had.M.rooms))) continue; // the plan in the config is good; with other rooms it is out of date
+      const own = had ? had.cfg : (Array.isArray(cfg.floors) ? cfg.floors : []).find((f) => f && String(f.map_id) === String(m.map_id)) || (!cfg.plan && maps.length === 1 ? cfg : {});
+      if (own.hide) continue;
+      const M = plan && buildModel({ ...own, plan }); if (M) out.push({ M, name: had ? had.name : own.name || own.floor_name || m.name || `Map ${m.map_id}`, auto: true });
+    }
+    this._flBusy = false;
+    if (cfg !== this._cfg) { this._flT = 0; this._update(true); return; }
+    if (r.missing) { this._mapNo = true; this._update(true); return; }
+    if (!maps) { this._flFail = (this._flFail || 0) + 1; this._update(true); return; }
+    this._flFail = 0; this._flKey = key;
+    const at = (id) => maps.findIndex((m) => String(m.map_id) === String(id));
+    this._saved = maps.map((m) => String(m.map_id));
+    const cur = this._Fc.filter((f) => at(f.M.map_id) >= 0 && !out.some((o) => String(o.M.map_id) === String(f.M.map_id))); // a plan of a map the robot has replaced goes
+    this._F = cur.length || out.length ? [...cur, ...out] : this._Fc; if (this._F !== this._Fc) this._F.sort((a, b) => at(a.M.map_id) - at(b.M.map_id));
+    this._update(true);
+  }
+  _goFloor(id) { // its newest clean comes with it, as in the vendor app
+    const home = String(this._robM().map_id) === String(id), t = home ? null : (this._tracks || []).find((k) => this._tmap && String(this._tmap.get(k)) === String(id));
+    this._pickTrack(t ? String(t) : ""); this._fl = home ? null : id; this._update(true);
+  }
+  _floorBar(cleaning) {
+    const el = this.$(".floors"), F = this._F || [], show = F.length > 1 && !cleaning, rob = this._floorOf(this.attr("map", "map_id"));
+    el.classList.toggle("on", show); if (!show) return;
+    const key = [this._M.uid, rob && rob.M.uid, ...F.map((f) => f.M.uid + f.name)].join(); if (el.dataset.k === key) return; el.dataset.k = key;
+    el.innerHTML = F.map((f) => `<button data-act="floor" data-id="${esc(f.M.map_id)}" aria-pressed="${f.M === this._M}">${esc(f.name)}${f === rob ? '<i aria-label="the robot is here"></i>' : ""}</button>`).join("");
+  }
   _mapPane(ph, docked, force) {
+    this._pickFloor(["cleaning", "paused", "returning"].includes(ph.key));
     const M = this._M, setup = this.$(".setup");
     setup.style.display = M ? "none" : "flex";
     this.$(".planwrap").style.display = M ? "" : "none";
-    if (!M) { setup.innerHTML = "<div><b>Add the plan to the card config.</b><br>Run <b>tools/export_plan.py</b> on the add-on's map and paste its output under <b>plan:</b>.</div>"; this.$(".pfoot .f1").textContent = ""; this.$(".pfoot .f2").textContent = ""; return; }
+    this._loadFloors();
+    if (!M) {
+      const lp0 = this.attr("map", "live_path"); if (lp0 && Array.isArray(lp0.points)) this._feedPath(lp0); else if (this._hass && !this._tracks && this._lpRest !== false) this._pull(); // the floors come after it
+      setup.innerHTML = this._mapNo || this._lpRest === false || this._flFail ? "<div><b>No map yet.</b><br>Add the package <b>docs/ha/mova_map_path.yaml</b> to Home Assistant, or run <b>card/export_plan.py</b> on the add-on's map and paste its output under <b>plan:</b>.</div>" : this._flKey != null ? "<div><b>The robot has no saved map yet.</b></div>" : "<div>Loading the map…</div>"; this.$(".pfoot .f1").textContent = ""; this.$(".pfoot .f2").textContent = ""; return; }
     const mp = this._mapAttrs();
     // staleness: a known map id or room list that differs from the plan's. Unknown is not stale
     const roomIds = mp.rooms && typeof mp.rooms === "object" ? Object.keys(mp.rooms).filter((k) => !(mp.rooms[k] && mp.rooms[k].hidden)).sort().join() : null; // the plan has no hidden rooms
-    const stale = (mp.mapId != null && String(mp.mapId) !== String(M.map_id)) || (roomIds != null && roomIds !== M.rooms.map((r) => String(r.id)).sort().join());
-    this.$(".banner").classList.toggle("on", stale);
+    // coordinates and room ids of another saved map mean nothing on this plan: no robot, trail, room marks or commands
+    // a robot gives a map a new id when it updates it. Without a way to fetch the maps, a plan whose id it no longer has is that same map, out of date
+    const diff = mp.mapId != null && String(mp.mapId) !== String(M.map_id), gone = !this._own && diff && !this._floorOf(mp.mapId) && (this._saved ? !this._saved.includes(String(M.map_id)) : this._mapNo || this._lpRest === false);
+    const other = this._own || (diff && !gone), away = this._own || (other && !!this._floorOf(mp.mapId)); // away: another floor, or the map of a past clean, on screen by choice
+    const auto = (this._F.find((f) => f.M === M) || {}).auto;
+    const stale = gone || (other ? !away : !auto && roomIds != null && roomIds !== M.rooms.map((r) => String(r.id)).sort().join());
+    this._away = other;
+    if (other) { mp.pos = null; mp.done = []; }
+    mp.other = other;
+    if (other !== !!this._otherMap) { this._otherMap = other; this._trail = []; }
+    this.$(".banner").innerHTML = other ? 'On another saved map<span class="more">: position not shown</span>' : 'Plan out of date<span class="more">: export it again</span>';
+    const why = this._ht && this._off ? this._offWhy(this._ht.rec) : ""; // a past clean that is not drawn says so on the plan: the phone's footer has no room for it
+    if (why) this.$(".banner").textContent = `Not drawn: ${why}`;
+    this.$(".banner").classList.toggle("on", stale || !!why);
     this.$('[data-act="vol"]').disabled = !this.online;
     this.$('[data-act="locate"]').disabled = !this.online;
-    this.$('[data-act="zone"]').disabled = !this.online;
+    this.$('[data-act="zone"]').disabled = !this.online || other;
     this.$('.callout [data-act="clean"]').disabled = !this.online;
     const wrap = this.$(".planwrap"); if (!wrap.offsetWidth) { this._planKey = null; return; }
-    const robotIn = docked && this.online;
-    const key = [wrap.clientWidth, wrap.clientHeight, robotIn, this._day, stale].join();
+    const robotIn = docked && this.online && !other;
+    const key = [M.uid, wrap.clientWidth, wrap.clientHeight, robotIn, this._day, stale].join();
     if (key !== this._planKey) { this._planKey = key; this._drawPlan(robotIn, stale); }
     // trail: positions this card has seen while open, cleared when a new task starts
     const cleaning = ["cleaning", "paused", "returning"].includes(ph.key);
@@ -1647,22 +1899,23 @@ class MovaGlassCard extends HTMLElement {
     const lp = this.attr("map", "live_path");
     if (lp && typeof lp === "object" && Array.isArray(lp.points)) this._feedPath(lp);
     else if (cleaning && this._lpRest !== false && Date.now() - (this._pullT || 0) > 15000) this._pull(); // no attribute (no saved map yet): ask the route now and then
-    this._histMenu(cleaning);
+    this._histMenu(cleaning); this._floorBar(cleaning); this._pullClean(cleaning);
     this._wasCleaning = cleaning;
     if (cleaning && mp.pos) { // the fallback trail, typed by what the robot does now
       const st = this.sv("state"), K = st === "mopping" ? "M" : st === "sweeping_and_mopping" ? "W" : "S", l = this._trail[this._trail.length - 1];
       if (!l || l[0] !== +mp.pos.x || l[1] !== +mp.pos.y) this._trail.push(K !== this._trailK || !l ? [+mp.pos.x, +mp.pos.y, K] : [+mp.pos.x, +mp.pos.y]);
       this._trailK = K;
     }
-    this._overlay(ph, mp, docked);
+    this._overlay(ph, mp, docked); this._layMenu();
     const f1 = this.$(".pfoot .f1"), f2 = this.$(".pfoot .f2");
     const rid = this.attr("room", "room_id");
     if (cleaning) {
       f1.innerHTML = `<b>${esc(this._doing(ph))}</b>${this.ok("room") && rid != null ? " · " + esc(this.roomName(rid, this.attr("room", "room_name"))) : ""}`;
       f2.innerHTML = [this.ok("area") && `<b>${Math.round(this.num("area"))} m²</b>`, this.ok("time") && `<b>${Math.round(this.num("time"))} min</b>`].filter(Boolean).join(" · ");
     } else {
-      f1.innerHTML = this._zoning ? "<b>Zone</b> · drag a rectangle, then Clean zone" : this._ht ? "" : `<b>${M.rooms.length} rooms</b> · tap a room to clean it`; // a past clean: its line and the menu need the room
-      f2.innerHTML = this._ht ? this._trackLine() : this._lastClean();
+      f1.innerHTML = this._zoning ? "<b>Zone</b> · drag a rectangle, then Clean zone" : this._ht ? "" : away ? `The robot is on <b>${esc(this._floorOf(mp.mapId).name)}</b>` : other ? "Rooms cannot be picked on this map" : (n => n ? `<b>${n} room${n > 1 ? "s" : ""}</b> · tap a room to clean it` : "")(M.rooms.filter((r) => r.id > 0).length); // a past clean: its line and the menu need the room
+      if (this._ht && this._ht.rec && this.$(".screen").classList.contains("phone")) f1.innerHTML = [this._ht.rec.area != null && `<b>${+this._ht.rec.area} m²</b>`, `<b>${+this._ht.rec.minutes || 0} min</b>`].filter(Boolean).join(" · "); // f2 is not shown there
+      f2.innerHTML = this._ht ? this._trackLine() : away ? "No cleans here yet" : this._lastClean();
     }
     // volume popover
     const vol = this.num("volume"), vin = this.$(".volpop input");
@@ -1713,7 +1966,7 @@ class MovaGlassCard extends HTMLElement {
     // done rooms: a faint clean sheen
     fx.innerHTML = `<defs><linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".42" stop-color="#fff" stop-opacity=".05"/><stop offset=".5" stop-color="#fff" stop-opacity=".2"/><stop offset=".58" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity=".12"/></linearGradient></defs>`
       + M.rooms.filter((r) => mp.done.includes(r.id)).map((r) => `<path d="${this._P(r.poly)}" fill="url(#sheen)"/>`).join("")
-      + this._zonesSvg(PS) + this._pathSvg(PS);
+      + this._zonesSvg(PS) + (this._off ? "" : this._dirtSvg(PS) + (this._lay.path ? this._pathSvg(PS) : "") + this._suckSvg(PS) + this._pinsSvg(PS));
     sels.innerHTML = (cur != null && M.rooms.some((r) => r.id === cur) ? `<path class="cur" d="${this._P(M.rooms.find((r) => r.id === cur).poly)}"/>` : "")
       + this._sel.map((id) => M.rooms.find((r) => r.id === id)).filter(Boolean).map((r) => `<path class="sel" d="${this._P(r.poly)}"/>`).join("");
     // robot out of the dock: blue dot with its heading
@@ -1811,6 +2064,12 @@ class MovaGlassCard extends HTMLElement {
     let left, top;
     if (c) { left = pl + c[0]; top = pt + c[1]; } else { left = wrap.clientWidth - w; top = pt; }
     mt.style.left = Math.round(left) + "px"; mt.style.top = Math.round(top) + "px";
+    const lp = this.$(".laypop"), lb2 = this.$('[data-act="layers"]');
+    if (lp.classList.contains("on")) {
+      lp.style.top = Math.round(Math.max(0, Math.min(wrap.clientHeight - lp.offsetHeight, top + lb2.offsetTop + lb2.offsetHeight / 2 - lp.offsetHeight / 2))) + "px";
+      lp.style.left = Math.round(left > wrap.clientWidth / 2 ? left - 246 : left + w + 10) + "px";
+      if (this._cover) { lp.style.left = wrap.clientWidth - 240 + "px"; lp.style.top = Math.round(top - lp.offsetHeight - 10) + "px"; }
+    }
     const vp = this.$(".volpop"), vb = this.$('[data-act="vol"]');
     vp.style.top = Math.round(top + vb.offsetTop + vb.offsetHeight / 2 - 28) + "px";
     vp.style.left = Math.round(left > wrap.clientWidth / 2 ? left - 270 : left + w + 10) + "px";
@@ -1825,13 +2084,14 @@ class MovaGlassCard extends HTMLElement {
     this.$('[data-act="video"]').disabled = !this.online || !this.st("camera");
     this.$$(".cbtn").forEach((b) => { b.disabled = !this.online; });
     const inset = this.$(".inset canvas");
-    if (this.$(".pane.drive").offsetWidth && this._M && inset.offsetWidth) {
-      const mp = this._mapAttrs(), key = [inset.offsetWidth, inset.offsetHeight, mp.pos && [mp.pos.x, mp.pos.y, mp.pos.a].join()].join();
-      if (key !== this._insetKey) { this._insetKey = key; this._drawInset(inset, mp.pos); }
+    const M = this._robM();
+    if (this.$(".pane.drive").offsetWidth && M && inset.offsetWidth) {
+      const mp = this._mapAttrs(), key = [M.uid, inset.offsetWidth, inset.offsetHeight, mp.pos && [mp.pos.x, mp.pos.y, mp.pos.a].join()].join();
+      if (key !== this._insetKey) { this._insetKey = key; this._drawInset(inset, mp.pos, M); }
     }
   }
-  _drawInset(cv, pos) {
-    const M = this._M, b = cv.getBoundingClientRect(), D = window.devicePixelRatio || 1, W = b.width, H = b.height;
+  _drawInset(cv, pos, M) {
+    const b = cv.getBoundingClientRect(), D = window.devicePixelRatio || 1, W = b.width, H = b.height;
     const s = Math.min((W - 20) / M.HH, (H - 20) / M.HW);
     const off = document.createElement("canvas"); const pad = this._cover ? 40 : 6; houseCanvas(off, M, s, pad, true, false);
     cv.width = Math.round(W * D); cv.height = Math.round(H * D); const c = cv.getContext("2d");
@@ -1918,7 +2178,7 @@ class MovaGlassCard extends HTMLElement {
     if (!P || P.id !== a.id) { P = this._lp = { id: a.id, n: from, pts: [] }; P.need = true; }
     else if (from > P.n) P.need = true; // points missed while the card was closed or asleep: fetch the whole path
     this._addPts(P, a.points.slice(Math.max(0, P.n - from)), from > P.n);
-    P.n = Math.max(P.n, +a.n); P.k = +a.k || 1; P.obs = Array.isArray(a.obstacles) ? a.obstacles : [];
+    P.n = Math.max(P.n, +a.n); P.k = +a.k || 1; P.obs = Array.isArray(a.obstacles) ? a.obstacles : []; if (Array.isArray(a.suction)) P.suc = a.suction;
     if (P.pts.length > 10000) P.pts.splice(0, P.pts.length - 9000); // the add-on keeps 8000
     if (P.need) this._pull();
   }
@@ -1939,17 +2199,25 @@ class MovaGlassCard extends HTMLElement {
     if (!r.ok || !Array.isArray(b.points)) { this._pullFail = (this._pullFail || 0) + 1; return; }
     if (P && b.id !== P.id && this.attr("map", "live_path")) { this._pullFail = 0; P.need = false; return; } // the route serves the first robot only: this card shows another one
     this._pullFail = 0; this._lpRest = true; this._tracks = Array.isArray(b.tracks) ? b.tracks.map(Number).filter(Number.isFinite) : [];
-    const Q = { id: b.id, n: +b.from, pts: [], k: +b.k || 1, obs: Array.isArray(b.obstacles) ? b.obstacles : [] };
+    if (Array.isArray(b.saved_maps) && !this._flKey) this._saved = b.saved_maps.map(String);
+    this._tmap = new Map(Array.isArray(b.track_maps) && Array.isArray(b.tracks) ? b.tracks.map((t, i) => [+t, b.track_maps[i]]) : []); // the map of each past clean (an older add-on: unknown)
+    const Q = { id: b.id, n: +b.from, pts: [], k: +b.k || 1, obs: Array.isArray(b.obstacles) ? b.obstacles : [], suc: Array.isArray(b.suction) ? b.suction : null };
     this._addPts(Q, b.points, true); Q.n = +b.n;
     if (P && P.id === Q.id && P.n > Q.n) Q.pts.push(...P.pts.slice(-(P.n - Q.n))), Q.n = P.n; // pushed while this was on its way
     this._lp = Q; this._update();
   }
   async _pickTrack(v) {
-    this._hsel = v || null; this._ht = null;
+    this._hsel = v || null; this._fl = null; this._ht = null; this._cd = null; this._cdT = 0; this._find(null);
     if (v) {
       const r = await this._rest("mova_map_path", { track: +v }), b = r.body;
       if (this._hsel !== v) return;
-      this._ht = { pts: [], k: +b.k || 1, obs: Array.isArray(b.obstacles) ? b.obstacles : [], rec: r.ok ? b : null, why: b.reason };
+      let M = null; // on a map that is no floor now (replaced since, or one the robot had just begun), or with floor found that was in no room: the map as it was then
+      if (r.ok && (!this._floorOf(b.map_id) || b.new_floor) && !this._mapNo) {
+        const m = await this._rest("mova_map", { track: +v }); if (this._hsel !== v) return;
+        if (m.missing) this._mapNo = true;
+        const plan = String(m.body.track) === v && planOf(m.body); M = plan ? buildModel({ plan }) : null; // an add-on without ?track= answers with the selected map
+      }
+      this._ht = { M, pts: [], k: +b.k || 1, obs: Array.isArray(b.obstacles) ? b.obstacles : [], rec: r.ok ? b : null, why: b.reason };
       if (r.ok && Array.isArray(b.points)) this._addPts(this._ht, b.points, true);
     }
     this._update();
@@ -1961,18 +2229,18 @@ class MovaGlassCard extends HTMLElement {
     const s = this.$(".hist"), list = this._tracks || [], show = !cleaning && this._lpRest === true && list.length > 0;
     if (cleaning && this._hsel) { this._hsel = null; this._ht = null; }
     s.hidden = !show; if (!show) return;
-    const key = list.join();
-    if (s.dataset.k !== key) { s.dataset.k = key; s.innerHTML = `<option value="">Latest clean</option>` + list.map((t) => `<option value="${t}">${esc(this._when(t))}</option>`).join(""); }
+    const on = (t) => { const f = (this._F || []).length > 1 && this._tmap && this._floorOf(this._tmap.get(t)); return f ? ` · ${f.name}` : ""; };
+    const key = list.map((t) => t + on(t)).join();
+    if (s.dataset.k !== key) { s.dataset.k = key; s.innerHTML = `<option value="">Latest clean</option>` + list.map((t) => `<option value="${t}">${esc(this._when(t) + on(t))}</option>`).join(""); }
     if (s.value !== (this._hsel || "")) s.value = this._hsel || "";
   }
   _when(t) { return new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
   _trackLine() {
     const b = this._ht.rec; if (!b) return `No path for that clean${this._ht.why ? ` (${esc(this._ht.why)})` : ""}`;
-    // "another map": that clean's and the plan's are two maps the robot has now. Ids change when the robot updates a map, so one it no longer has says nothing
-    const ids = [b.map_id, this._M.map_id].map(String), now = (b.saved_maps || []).map(String), other = ids[0] !== ids[1] && ids.every((id) => now.includes(id));
     const k = new Set(this._ht.pts.filter((p) => p.length >= 3).map((p) => p[2])), what = k.has("W") || (k.has("S") && k.has("M")) ? "Vacuum and mop" : k.has("M") ? "Mop" : "Vacuum";
-    return [`<b>${what}</b>`, b.area != null && `<b>${+b.area} m²</b>`, `<b>${+b.minutes || 0} min</b>`, other && "another map"].filter(Boolean).join(" · ");
+    return [`<b>${what}</b>`, b.area != null && `<b>${+b.area} m²</b>`, `<b>${+b.minutes || 0} min</b>`, this._off ? "not drawn" : this._own && "old map"].filter(Boolean).join(" · ");
   }
+  _offWhy() { return this._mapNo ? "it was on another map" : "its map cannot be read"; }
   _doing(ph) { // what the robot does now, and what follows in a "mopping after sweeping" job
     const st = this.sv("state"), after = this._modeKey() === "mopping_after_sweeping";
     const mopped = this._mopSeen || !!(this._lp && this._lp.pts.some((p) => p[2] === "M" || p[2] === "W"));
@@ -1985,7 +2253,7 @@ class MovaGlassCard extends HTMLElement {
   }
   // the saved map's blocked cells inside rooms (furniture, pillars), no-go and no-mop zones, virtual walls; from the plan, so drawn once per layout
   _zonesSvg(PS) {
-    const M = this._M, key = [PS, this._ROT, this._day].join();
+    const M = this._M, key = [M.uid, PS, this._ROT, this._day].join();
     if (this._zKey === key) return this._zSvg;
     const box = ([x0, y0, x1, y1]) => "M" + [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => this._SP(x, y).map((v) => v.toFixed(1)).join(",")).join("L") + "Z";
     const grey = this._day ? "#8e8e93" : "#48484a", dot = this._day ? 'fill="#6e6e73" fill-opacity=".5"' : 'fill="#fff" fill-opacity=".28"';
@@ -2012,7 +2280,7 @@ class MovaGlassCard extends HTMLElement {
     // the robot moves is travel, which the robot does not report and the card does not draw [observed, MOVA S70]
     const T = this._ht || (this._lp ? (this._lp.pts.length > 1 ? this._lp : null) : this._trail.length > 1 ? { pts: this._trail, k: 1 } : null);
     if (!T) return "";
-    const lastPt = T.pts[T.pts.length - 1], key = [T === this._ht ? "h" : T === this._lp ? T.id : "t", T.pts.length, lastPt, T.pts[0], T.k, JSON.stringify(T.obs || []), PS, this._ROT, this._day].join("|");
+    const lastPt = T.pts[T.pts.length - 1], key = [this._M.uid, T === this._ht ? "h" : T === this._lp ? T.id : "t", T.pts.length, lastPt, T.pts[0], T.k, JSON.stringify(T.obs || []), !!this._cd, PS, this._ROT, this._day].join("|");
     if (key === this._pKey) return this._pSvg; // rebuilt only when the path, its scale or the layout changed
     this._pKey = key;
     const k = T.k || 1, xy = (p) => this._SP(p[0] * k, p[1] * k).map((v) => v.toFixed(1)).join(",");
@@ -2036,8 +2304,135 @@ class MovaGlassCard extends HTMLElement {
     return (this._pSvg = draw(B[0], .7) // an earlier pass of the job (the sweep before the mop pass)
       + (moves ? `<path d="${moves}" ${cap} stroke="#fff" stroke-opacity=".4" stroke-width="1" stroke-dasharray="2 4"/>` : "")
       + draw(B[1], 1)
-      + (T.obs || []).filter((o) => Array.isArray(o) && Number.isFinite(+o[0]) && Number.isFinite(+o[1])).map((o) => { const [x, y] = this._SP(+o[0], +o[1]), c = `cx="${x.toFixed(1)}" cy="${y.toFixed(1)}"`; return `<g style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))"><title>Obstacle</title><circle ${c} r="${r.toFixed(1)}" fill="#0A84FF" stroke="#fff" stroke-width="1.5"/><circle ${c} r="${(r * .35).toFixed(1)}" fill="#fff"/></g>`; }).join(""));
+      + (this._cd ? [] : T.obs || []).filter((o) => Array.isArray(o) && Number.isFinite(+o[0]) && Number.isFinite(+o[1])).map((o) => { const [x, y] = this._SP(+o[0], +o[1]), c = `cx="${x.toFixed(1)}" cy="${y.toFixed(1)}"`; return `<g style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))"><title>Obstacle</title><circle ${c} r="${r.toFixed(1)}" fill="#0A84FF" stroke="#fff" stroke-width="1.5"/><circle ${c} r="${(r * .35).toFixed(1)}" fill="#fff"/></g>`; }).join(""));
   }
+  // ---------- what a clean found: rest_command.mova_map_clean (GET /api/map/clean) and mova_map_clean_photo ----------
+  // Objects with their photo, spots it could not reach, the dirt map, and the suction along the path. Without the
+  // rest_command (an older add-on or package) none of this shows and the plain obstacle dots stay.
+  get _lay() {
+    if (!this._layV) { let v = null; try { v = JSON.parse(localStorage.getItem("mova-glass-layers")); } catch (e) { /* none */ } this._layV = { path: true, found: true, dirt: false, suck: false, ...(v && typeof v === "object" ? v : {}) }; }
+    return this._layV;
+  }
+  async _pullClean(cleaning) { // a past clean once; the live map when its obstacles change, 15 s apart at most
+    const sel = this._hsel, trk = sel || (!cleaning && this._tracks && this._tracks[0]) || ""; // docked: the newest record, which has the dirt map and the missed spots
+    if (!sel && !cleaning && this._lpRest !== false && !this._tracks) return; // the list is on its way
+    const key = trk ? String(trk) : "live" + JSON.stringify((this._lp && this._lp.obs) || []);
+    if (this._cdFor !== (trk || "live")) { this._cdFor = trk || "live"; this._cdT = 0; this._cdFail = 0; }
+    if (this._cdNo || this._cdBusy || (this._cd && this._cdKey === key && !(cleaning && Date.now() - this._cdT > 60000)) || Date.now() - (this._cdT || 0) < 15000 * 2 ** Math.min(this._cdFail || 0, 5)) return;
+    this._cdBusy = true; this._cdT = Date.now();
+    const r = await this._rest("mova_map_clean", trk ? { track: +trk } : {}), b = r.body;
+    this._cdBusy = false;
+    if (r.missing) { this._cdNo = true; return; }
+    if (sel !== this._hsel) { this._cdT = 0; return; }
+    if (!r.ok || !Array.isArray(b.found)) { this._cdFail = (this._cdFail || 0) + 1; return; }
+    const cur = this._fi != null ? this._finds()[this._fi] : null;
+    this._cdFail = 0; this._cdKey = key;
+    // made on another map the robot has now (another floor): nothing of it has a place on this plan. An id it no longer has says nothing
+    const ids = [b.map_id != null ? b.map_id : this.attr("map", "map_id"), this._M && this._M.map_id].map(String), now = (b.saved_maps || []).map(String);
+    if (ids[0] !== ids[1] && ids.every((id) => now.includes(id))) Object.assign(b, { found: [], missed: [], dirt: null, rooms: [], suction: null });
+    this._cd = { trk, found: b.found, missed: Array.isArray(b.missed) ? b.missed : [], dirt: b.dirt, rooms: Array.isArray(b.rooms) ? b.rooms : [], suction: b.suction };
+    if (cur) { const i = this._finds().findIndex((f) => (cur.id ? f.id === cur.id : f.x === cur.x && f.y === cur.y && f.type === cur.type)); if (i < 0) this._find(null); else this._fi = i; } // the open sheet stays, its photo may be on the way
+    this._update(true);
+  }
+  // pins in one list: objects first, then missed spots with a place of their own or, without one, their room's label
+  _finds() {
+    const D = this._cd, M = this._M; if (!D || !M) return [];
+    const at = (m) => { if (m.x != null) return [m.x, m.y]; const r = M.rooms.find((q) => q.id === m.room); return r ? [r.lx, r.ly - 350] : null; };
+    return [...D.found, ...D.missed.map((m) => { const p = at(m); return p && { miss: m.reason, room: m.room, x: p[0], y: p[1] }; }).filter(Boolean)];
+  }
+  _pinAt(px, py) {
+    if (this._off || !this._cd || !this._lay.found || !this._PS) return null;
+    let best = null, d = 24;
+    this._finds().forEach((f, i) => { const [x, y] = this._SP(f.x, f.y), h = Math.hypot(x - px, y - py); if (h < d) { d = h; best = i; } });
+    return best;
+  }
+  _pinsSvg(PS) {
+    if (!this._cd || !this._lay.found) return "";
+    const r = Math.min(15, Math.max(8, 110 * PS));
+    return this._finds().map((f, i) => {
+      const [x, y] = this._SP(f.x, f.y).map((v) => +v.toFixed(1)), R = i === this._fi ? r * 1.35 : r, g = f.miss ? "miss" : foundGroup(f.type);
+      const fill = f.ignore === 1 ? "#8e8e93" : FOUND_C[g], pic = f.photo ? `<circle cx="${(x + R * .75).toFixed(1)}" cy="${(y - R * .75).toFixed(1)}" r="${(R * .34).toFixed(1)}" fill="#fff" stroke="${fill}" stroke-width="1"/>` : "";
+      return `<g class="pin" data-i="${i}" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))"><title>${esc(foundName(f))}</title><circle cx="${x}" cy="${y}" r="${R.toFixed(1)}" fill="${fill}" stroke="#fff" stroke-width="1.5"/>`
+        + `<g transform="translate(${(x - R * .62).toFixed(1)} ${(y - R * .62).toFixed(1)}) scale(${(R * 1.24 / 20).toFixed(3)})" fill="#fff">${FOUND_I[g]}</g>${pic}</g>`;
+    }).join("");
+  }
+  _dirtSvg(PS) {
+    const D = this._cd && this._lay.dirt && this._cd.dirt; if (!D || !Array.isArray(D.runs)) return "";
+    if (this._dKey === D && this._dPS === PS + "|" + this._ROT + this._day) return this._dSvg;
+    const box = ([row, a, e]) => { const p = this._SP(D.x + a * D.grid, D.y + row * D.grid), q = this._SP(D.x + e * D.grid, D.y + (row + 1) * D.grid); return `M${p[0].toFixed(1)},${p[1].toFixed(1)}H${q[0].toFixed(1)}V${q[1].toFixed(1)}H${p[0].toFixed(1)}Z`; };
+    const d = [1, 2].map((v) => D.runs.filter((r) => r[3] === v).map(box).join(""));
+    this._dKey = D; this._dPS = PS + "|" + this._ROT + this._day;
+    return (this._dSvg = (d[0] ? `<path d="${d[0]}" fill="#30D158" fill-opacity="${this._day ? ".16" : ".12"}"/>` : "") + (d[1] ? `<path d="${d[1]}" fill="#FF9F0A" fill-opacity=".62"><title>Dirtier floor</title></path>` : ""));
+  }
+  // the path split where the suction changed: recorded by the add-on, so only for cleans it saw
+  _sucks() {
+    const k = this._ht ? this._ht.k : this._lp ? this._lp.k : 1;
+    if (this._ht) return this._cd && Array.isArray(this._cd.suction) ? { k, p: this._cd.suction } : null;
+    const L = this._lp; if (!L || !Array.isArray(L.suc) || !L.suc.length) return null;
+    const off = L.n - L.pts.length, m = [...L.suc.map(([i, v]) => [Math.max(0, i - off), v]), [L.pts.length, 0]];
+    return { k, p: m.slice(0, -1).map(([i, v], j) => [v, L.pts.slice(Math.max(0, i - (L.pts[i] && L.pts[i].length < 3 ? 1 : 0)), m[j + 1][0])]) };
+  }
+  _suckSvg(PS) {
+    if (!this._lay.suck) return "";
+    const S = this._sucks();
+    if (S) return S.p.map(([v, pts]) => {
+      let d = "", kind = "S"; pts.forEach((p, i) => { if (p.length >= 3) kind = p[2].toUpperCase(); if (kind !== "M") d += (i === 0 || p.length >= 3 || !d ? "M" : "L") + this._SP(p[0] * S.k, p[1] * S.k).map((q) => q.toFixed(1)).join(","); });
+      return d ? `<path d="${d}" fill="none" stroke="${SUCK_C[v] || "#8e8e93"}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".95"/>` : "";
+    }).join("");
+    return (this._cd ? this._cd.rooms : []).map((q) => { const r = this._M.rooms.find((m) => m.id === q.id); return r ? `<path d="${this._P(r.poly)}" fill="${SUCK_C[q.suction] || "#8e8e93"}" fill-opacity=".34"/>` : ""; }).join("");
+  }
+  _layMenu() {
+    const b = this.$('[data-act="layers"]'), D = this._cd; if (!b) return;
+    if (b.hidden !== !D) { b.hidden = !D; if (!D) this.$(".laypop").classList.remove("on"); }
+    if (!D) return;
+    const photos = D.found.filter((f) => f.photo).length, S = this._sucks(), L = this._lay, n = D.found.length + D.missed.length;
+    const dirty = D.dirt && D.dirt.runs ? D.dirt.runs.filter((r) => r[3] === 2).reduce((a, r) => a + r[2] - r[1], 0) * (D.dirt.grid / 1000) ** 2 : 0;
+    const row = (k, name, info, on = true) => `<button data-act="layer" data-k="${k}" aria-pressed="${String(!!L[k])}"${on ? "" : " disabled"}><i></i>${name}<small>${info}</small></button>`;
+    const h = row("path", "Path", "") + row("found", "Found", n ? `${n}${photos ? `, ${photos} with photo` : ""}` : "nothing", n > 0)
+      + row("dirt", "Dirt", D.dirt ? (dirty ? `${dirty.toFixed(1)} m² dirtier` : "evenly clean") : D.trk ? "not recorded" : "after the clean", !!D.dirt)
+      + row("suck", "Suction", S ? "along the path" : D.rooms.length ? "room settings" : "not recorded", !!(S || D.rooms.length))
+      + (L.suck && (S || D.rooms.length) ? `<div class="key">${SUCK_N.map((t, i) => `<span style="--c:${SUCK_C[i]}">${t}</span>`).join("")}</div>` : "");
+    const p = this.$(".laypop"); if (p.dataset.h !== h) { p.dataset.h = h; p.innerHTML = h; }
+  }
+  _find(i) {
+    const box = this._root && this.$(".find"), F = this._finds(), f = i == null ? null : F[i]; if (!box) return;
+    const was = this._fi; this._fi = f ? i : null;
+    if (!f) { box.classList.remove("on", "big"); if (was != null) this._update(true); return; }
+    this._sel = [];
+    const M = this._M, room = f.miss ? M.rooms.find((r) => r.id === f.room) : M.rooms.find((r) => inPoly(f.x, f.y, r.poly));
+    const line = [room && room.name, f.confidence != null && `${Math.round(f.confidence)}% sure`, f.type != null && !FOUND_N[f.type] && `type ${f.type}`, f.ignore === 1 && "ignored"].filter(Boolean).join(" · ");
+    const nav = F.length > 1 ? `<div class="nav"><button data-act="find" data-i="${(i + F.length - 1) % F.length}" aria-label="Previous">‹</button><span>${i + 1} of ${F.length}</span><button data-act="find" data-i="${(i + 1) % F.length}" aria-label="Next">›</button></div>` : "";
+    box.innerHTML = (f.miss ? "" : `<button class="ph" data-act="findbig" aria-label="Larger photo" disabled>${f.id ? "Loading…" : "No photo"}</button>`)
+      + `<div class="fd"><b>${esc(foundName(f))}</b><small>${esc(line)}</small>${nav}</div><button class="x" data-act="find" data-i="" aria-label="Close">${svg("close")}</button>`;
+    const wrap = this.$(".planwrap"), y = this.$(".plan").offsetTop + this._SP(f.x, f.y)[1]; box.classList.toggle("up", y > wrap.clientHeight * .55); // not over its own pin
+    box.classList.add("on"); if (f.miss || !f.id) box.classList.remove("big");
+    if (f.id) this._findPhoto(f.id);
+    this._update(true);
+  }
+  // a photo the add-on does not have yet is asked of the robot (202 until it is there: 12 to 32 s while it cleans)
+  async _findPhoto(id) {
+    const C = this._phC || (this._phC = new Map()), end = Date.now() + 90000;
+    const open = () => { const f = this._fi == null ? null : this._finds()[this._fi]; return this.isConnected && !!f && f.id === id; }; // by id: the list is new after each refresh
+    const say = (t) => { const ph = this.$(".find .ph"); if (ph && ph.textContent !== t) { ph.textContent = t; ph.disabled = true; } };
+    if (this._phAsk === id) return; // its loop runs already
+    this._phAsk = id;
+    let why = "";
+    while (!C.has(id) && open() && this._phAsk === id) {
+      const trk = this._cd.trk, r = await this._rest("mova_map_clean_photo", { id, ...(trk ? { track: +trk } : {}) });
+      if (r.ok && /^[A-Za-z0-9+/=]+$/.test(r.body.jpg_b64 || "")) { C.set(id, r.body.jpg_b64); if (C.size > 24) C.delete(C.keys().next().value); break; }
+      why = r.body.reason || "";
+      if ((r.status && !["asked", "not now"].includes(why)) || r.missing || Date.now() > end) break; // no status: the phone lost the connection, try again
+      if (open() && this._phAsk === id) say(why === "asked" ? "Fetching it from the robot…" : "Trying again…");
+      await new Promise((ok) => setTimeout(ok, 3000));
+    }
+    if (this._phAsk === id) this._phAsk = null;
+    if (!open()) return;
+    const ph = this.$(".find .ph"), b = C.get(id); if (!ph) return;
+    if (!b) { say(why === "gone" ? "The robot no longer has this photo" : why === "off" ? "Photos are off in the add-on" : why === "asked" ? "Not here yet, tap the pin again" : "Photo not available"); return; }
+    const f = this._finds()[this._fi]; f.photo = true;
+    ph.innerHTML = `<img alt="${esc(foundName(f))}" src="data:image/jpeg;base64,${b}">`; ph.disabled = false; this._update(true);
+  }
+
   // ---------- drive: robot sound, talk, photo (mova-local /api/listen and /api/talk through two rest_commands) ----------
   _note(text, ms = 3000) {
     const n = this._root && this.$(".camn"); if (!n) return;
@@ -2134,8 +2529,27 @@ class MovaGlassCard extends HTMLElement {
   }
 
   // ---------- care + shortcuts ----------
+  // two taps, because a reset cannot be undone; only parts whose reset button is enabled in Home Assistant
+  _rst(k) {
+    const s = this.sv(k + "_rst");
+    if (!this.online || s === undefined || s === "unavailable") return "";
+    return this._pend["rst:" + k] ? "send" : this._arm && this._arm.k === k ? "arm" : "idle";
+  }
+  _careReset(k) {
+    const a = this._arm;
+    if (a && a.k === k) {
+      if (Date.now() - a.t < 500) return; // a double-click is not a confirmation
+      clearTimeout(this._armT); this._arm = null;
+      this.call("rst:" + k, "button", "press", {}, { entity_id: this._e[k + "_rst"] });
+    } else {
+      clearTimeout(this._armT); this._arm = { k, t: Date.now() };
+      this._armT = setTimeout(() => { this._arm = null; this._carePane(); }, 5000);
+    }
+    this._carePane();
+    const b = this.$(`.nrst[data-k="${k}"]`); if (b) b.focus({ preventScroll: true });
+  }
   _carePane() {
-    const rings = CARE.map(([k, n, act]) => ({ k, n, act, v: this.num(k), h: this.num(k + "_h") }));
+    const rings = CARE.map(([k, n, act]) => ({ k, n, act, v: this.num(k), h: this.num(k + "_h"), rst: this._rst(k) }));
     const rk = JSON.stringify(rings);
     if (rk !== this._ringsKey) {
       this._ringsKey = rk;
@@ -2146,7 +2560,7 @@ class MovaGlassCard extends HTMLElement {
       const low = rings.filter((r) => r.v != null).sort((a, b) => a.v - b.v).slice(0, 2);
       const items = (this.attr("maint", "items") || []).map((i) => typeof i === "string" ? i : i && (i.name || i.item)).filter(Boolean);
       this.$(".nlist:not(.washset)").innerHTML = items.map((i) => `<div class="lg panel nrow"><i class="dot" style="background:var(--amber);color:var(--amber)"></i><div class="t"><b>${esc(nice(String(i).replace(/_/g, " ")))}</b><small>Reported by the robot</small></div></div>`).join("")
-        + low.map((r) => { const c = r.v >= 70 ? "var(--green)" : r.v >= 40 ? "#C7D63A" : "var(--amber)"; return `<div class="lg panel nrow"><i class="dot" style="background:${c};color:${c}"></i><div class="t"><b>${r.act}</b><small>${r.n} at ${Math.round(r.v)} %${r.h != null ? ` · about ${Math.round(r.h)} h of use left` : ""}</small></div></div>`; }).join("");
+        + low.map((r) => { const c = r.v >= 70 ? "var(--green)" : r.v >= 40 ? "#C7D63A" : "var(--amber)"; return `<div class="lg panel nrow"><i class="dot" style="background:${c};color:${c}"></i><div class="t"><b>${r.act}</b><small>${r.n} at ${Math.round(r.v)} %${r.h != null ? ` · about ${Math.round(r.h)} h of use left` : ""}</small></div>${r.rst ? `<button class="nrst t ${r.rst}" data-act="creset" data-k="${r.k}" aria-label="${r.rst === "arm" ? "Tap again to reset" : "Reset"}: ${r.n}">${r.rst === "arm" ? "Tap again" : r.rst === "send" ? "Resetting" : "Reset"}</button>` : ""}</div>`; }).join("");
     }
     const tiles = [["clean_water_tank_status", "Clean water"], ["dirty_water_tank_status", "Dirty water"], ["dust_bag_status", "Dust bag"], ["detergent_status", "Detergent"], ["mop_pad", "Mop pads"]]
       .map(([k, n]) => { const [w, look] = this._look(k); return `<div class="lg panel stile ${look === "ok" ? "" : look === "off" ? "off" : "warn"}"><b class="t"><i></i>${esc(w)}</b><span class="t">${n}</span></div>`; }).join("");
@@ -2185,9 +2599,127 @@ class MovaGlassCard extends HTMLElement {
     const html = Array.isArray(list) && list.length ? list.map((s) => `<div class="lg panel scrow"><div class="sct t"><b>${esc(s.name || `Shortcut ${s.id}`)}</b><small>${s.running ? "Running now" : "Saved on the robot"}</small></div><button class="lg round play${this._pend["run:" + s.id] ? " sending" : ""}" data-act="run" data-id="${+s.id}" aria-label="Run ${esc(s.name || "shortcut")}"${on ? "" : " disabled"}>${svg("play", 20, "width:18px;height:18px")}</button></div>`).join("")
       : `<div class="lg panel empty"><b class="t">No shortcuts yet</b><span class="t">Shortcuts are created on the add-on's map page. They show up here to run with one tap.</span></div>`;
     const n = Array.isArray(sch) ? sch.length : 0;
-    const shtml = `${svg("clock")}<span>Schedule: <b>${n ? `${n} set` : "none set"}</b></span>`;
+    const shtml = `${svg("clock")}<span>Schedule: <b>${n ? `${n} set` : "none set"}</b></span><svg class="g chev" viewBox="0 0 20 20" style="width:15px;height:15px" aria-hidden="true">${ICON.chev}</svg>`;
     const key = html + shtml;
     if (key !== this._shortsKey) { this._shortsKey = key; this.$$(".shlist").forEach((e) => { e.innerHTML = html; }); this.$$(".sched").forEach((e) => { e.innerHTML = shtml; }); }
+    this._skRender();
+  }
+
+  // ---------- cleaning schedules: list, switch, delete, and a form for whole house, rooms and shortcut ----------
+  _skList() { const s = this.attr("schedules", "schedules"); return Array.isArray(s) ? s : []; }
+  _skShort(id) { const l = this.attr("shortcuts", "shortcuts"), s = Array.isArray(l) && l.find((x) => +x.id === +id); return s ? s.name || `Shortcut ${id}` : `Shortcut ${id}`; }
+  _skRender() {
+    const open = !!this._skOpen, list = this._skList(), on = this.online, busy = this._skBusy, f = this._skf;
+    const plan = (this._robM() || { rooms: [] }).rooms.filter((r) => r.id > 0);
+    const key = JSON.stringify([open, list, on, busy, f, this._skMsg, this._skArm, plan.map((r) => [r.id, r.name]), this.attr("shortcuts", "shortcuts")]);
+    if (key === this._skKey) return;
+    this._skKey = key;
+    this.$$(".sched").forEach((b) => b.setAttribute("aria-expanded", open));
+    let html = "";
+    if (open) {
+      const dis = on && !busy ? "" : " disabled";
+      html = list.map((d) => {
+        const [title, sub] = schedLine(d, (id) => this.roomName(id), (id) => this._skShort(id)), id = d.id, has = typeof id === "number";
+        const sw = has && d.enable !== 3 ? `<button class="sw${busy === "on:" + id ? " sending" : ""}" role="switch" aria-checked="${!!d.enabled}" data-act="skon" data-id="${id}" data-on="${!d.enabled}" aria-label="Schedule ${esc(title)}"${dis}></button>` : "";
+        const ed = has && schedFromEntry(d) ? `<button class="skb" data-act="skedit" data-id="${id}" aria-label="Change schedule ${esc(title)}"${dis}>${svg("edit")}</button>` : "";
+        const arm = this._skArm === id;
+        const del = has ? `<button class="skb${arm ? " arm" : ""}${busy === "del:" + id ? " sending" : ""}" data-act="skdel" data-id="${id}" aria-label="${arm ? "Tap again to delete" : "Delete"} schedule ${esc(title)}"${dis}>${svg("trash")}</button>` : "";
+        return `<div class="lg panel skrow${d.enabled ? "" : " off"}"><div class="sct t"><b>${esc(title)}</b><small>${esc(sub)}</small></div>${sw}${ed}${del}</div>`;
+      }).join("");
+      if (!list.length) html += `<div class="skn">No cleaning schedules on the robot.</div>`;
+      html += f ? this._skForm(f, dis) : list.length < 10 ? `<button class="lg cap skadd" data-act="sknew"${dis}>${svg("plus")}<span>New schedule</span></button>` : `<div class="skn">The robot keeps at most 10 schedules.</div>`;
+      html += `<div class="skn" role="status">${esc(this._skMsg || "")}</div>`;
+    }
+    // keep the focus on the same control across the redraw (the form is drawn in two panes, one shown)
+    const a = this._root.activeElement, fk = a && a.closest && a.closest(".sk") ? a.dataset.fk : null, pane = fk ? a.closest(".sk") : null;
+    this.$$(".sk").forEach((e) => { e.innerHTML = html; });
+    if (pane) { const back = pane.querySelector(`[data-fk="${fk}"]`); if (back) back.focus(); }
+  }
+  _skSel(fk, label, opts, v, dis) {
+    const all = typeof v === "number" && !opts.some(([n]) => n === v) ? [...opts, [v, skLabel([], v)]] : opts;
+    return `<label><span>${label}</span><select data-fk="${fk}"${dis}>${all.map(([n, l]) => `<option value="${n}"${n === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+  }
+  _skForm(f, dis) {
+    const kinds = [["house", "Whole house"], ...(this._M ? [["rooms", "Rooms"]] : []), ["shortcut", "Shortcut"]];
+    const chips = (act, items, on) => `<div class="chips">${items.map(([v, l]) => `<button class="chip" data-act="${act}" data-v="${v}" data-fk="${act}:${v}" aria-pressed="${on(v)}"${dis}>${esc(l)}</button>`).join("")}</div>`;
+    let h = `<div class="lg panel skf t"><b>${f.id == null ? "New schedule" : "Change schedule"}</b>`;
+    if (f.id == null) h += chips("skkind", kinds, (v) => v === f.kind);
+    h += `<label><span>Time</span><input type="time" data-fk="time" value="${esc(f.time)}"${dis}></label>`;
+    h += `<div class="skl"><span>Days</span><small>${f.days.length ? "" : "None ticked: once"}</small></div>` + chips("skday", SK_DAYS.map((d, i) => [i, d]), (i) => f.days.includes(+i));
+    if (f.kind === "house") {
+      const s = f.house;
+      h += this._skSel("house.suction", "Suction", SK_SUCTION, s.suction, dis) + this._skSel("house.clean_type", "Cleaning", SK_HOUSE, s.clean_type, dis)
+        + this._skSel("house.water", "Water", SK_WATER, s.water, dis) + this._skSel("house.times", "Passes", SK_PASSES, s.times, dis)
+        + this._skSel("house.route", "Route", SK_ROUTE, s.route, dis);
+    } else if (f.kind === "rooms") {
+      const plan = (this._robM() || { rooms: [] }).rooms.filter((r) => r.id > 0).map((r) => [r.id, r.name]), ids = plan.map(([id]) => id);
+      const gone = f.pick.filter((id) => !ids.includes(id)); // rooms of the entry the plan does not have: kept, shown by id
+      h += `<div class="skl"><span>Rooms</span><small>In the order ticked</small></div>` + chips("skroom", [...plan, ...gone.map((id) => [id, `Room ${id}`])], (id) => f.pick.includes(+id));
+      const mixed = f.rooms.length > 1 && SK_SET.some((k) => f.rooms.some((r) => r[k] !== f.rooms[0][k]));
+      if (mixed) h += `<small>The rooms have their own settings. A setting changed here applies to every ticked room.</small>`;
+      const s = f.set;
+      h += this._skSel("set.suction", "Suction", SK_SUCTION, s.suction, dis) + this._skSel("set.clean_type", "Cleaning", SK_ROOM, s.clean_type, dis)
+        + this._skSel("set.water", "Water", SK_WATER, s.water, dis) + this._skSel("set.times", "Passes", SK_PASSES, s.times, dis)
+        + this._skSel("set.route", "Route", SK_ROUTE, s.route, dis);
+    } else {
+      const l = this.attr("shortcuts", "shortcuts"), sc = (Array.isArray(l) ? l : []).filter((s) => Number.isInteger(+s.id)).map((s) => [+s.id, s.name || `Shortcut ${s.id}`]);
+      if (f.shortcut != null && !sc.some(([id]) => id === f.shortcut)) sc.push([f.shortcut, `Shortcut ${f.shortcut} (not on the robot)`]);
+      h += sc.length ? this._skSel("shortcut", "Shortcut", f.shortcut == null ? [[-1, "Choose…"], ...sc] : sc, f.shortcut == null ? -1 : f.shortcut, dis)
+        : `<small>No shortcuts on the robot. They are made on the add-on's map page.</small>`;
+    }
+    h += `<label><span>Enabled</span><button class="sw" role="switch" data-act="skenabled" data-fk="enabled" aria-checked="${!!f.enabled}" aria-label="Enabled"${dis}></button></label>`;
+    h += `<div class="skacts"><button class="lg cap" data-act="skcancel" data-fk="cancel">Cancel</button><button class="lg cap tint${this._skBusy === "save" ? " sending" : ""}" data-act="sksave" data-fk="save"${dis}>Save</button></div></div>`;
+    return h;
+  }
+  _skClick(act, b) {
+    const f = this._skf, id = +b.dataset.id;
+    switch (act) {
+      case "sk": this._skOpen = !this._skOpen; if (!this._skOpen) { this._skf = null; this._skArm = null; } this._skMsg = ""; break;
+      case "sknew": this._skf = skNew(); this._skMsg = ""; break;
+      case "skedit": { const d = this._skList().find((x) => x.id === id), g = d && schedFromEntry(d); if (g) { this._skf = g; this._skMsg = ""; } break; }
+      case "skcancel": this._skf = null; this._skMsg = ""; break;
+      case "skkind": if (f) f.kind = b.dataset.v; break;
+      case "skday": if (f) { const i = +b.dataset.v; f.days = f.days.includes(i) ? f.days.filter((x) => x !== i) : [...f.days, i]; } break;
+      case "skroom": if (f) { const r = +b.dataset.v; f.pick = f.pick.includes(r) ? f.pick.filter((x) => x !== r) : [...f.pick, r]; } break;
+      case "skenabled": if (f) f.enabled = !f.enabled; break;
+      case "skon": this._skSend("mova_schedule_enable", { id, enabled: b.dataset.on === "true" }, "on:" + id, b.dataset.on === "true" ? "Schedule switched on." : "Schedule switched off."); return;
+      case "skdel":
+        if (this._skArm !== id) { this._skArm = id; clearTimeout(this._skArmT); this._skArmT = setTimeout(() => { this._skArm = null; this._skRender(); }, 4000); break; }
+        this._skArm = null; this._skSend("mova_schedule_delete", { id }, "del:" + id, "Schedule deleted."); return;
+      case "sksave": {
+        if (!f) return;
+        const why = !/^\d\d:\d\d$/.test(f.time || "") ? "Choose a time." : f.kind === "rooms" && !f.pick.length ? "Tick at least one room."
+          : f.kind === "shortcut" && f.shortcut == null ? "Choose a shortcut." : "";
+        if (why) { this._skMsg = why; break; }
+        this._skSend("mova_schedule", schedBody(f), "save", f.id == null ? "Schedule saved on the robot." : "Schedule changed.", true); return;
+      }
+    }
+    this._skRender();
+  }
+  _skChange(el) {
+    const f = this._skf, fk = el.dataset.fk; if (!f || !fk) return;
+    if (fk === "time") { f.time = el.value; return; } // no redraw: the field keeps its own value
+    const v = +el.value;
+    if (fk === "shortcut") f.shortcut = v >= 0 ? v : null;
+    else if (fk.startsWith("house.")) f.house[fk.slice(6)] = v;
+    else if (fk.startsWith("set.")) { const k = fk.slice(4); f.set[k] = v; if (!f.touched.includes(k)) f.touched.push(k); }
+    this._skRender();
+  }
+  // one write through Home Assistant at a time; the list follows when the add-on has read the robot's list back
+  async _skSend(name, body, busy, done, closes) {
+    if (this._skBusy || !this._hass) return;
+    this._skBusy = busy; this._skMsg = "Sending to the robot…"; this._skRender();
+    const robot = this.attr("schedules", "robot"), r = await this._rest(name, robot ? { body, robot } : { body }); // the robot whose list is shown
+    this._skBusy = null;
+    if (r.ok) { this._skMsg = done; if (closes) this._skf = null; }
+    else this._skMsg = this._skWhy(r);
+    this._skRender();
+  }
+  _skWhy(r) {
+    if (r.missing) return "Not set up in Home Assistant: add the package docs/ha/mova_schedules.yaml.";
+    if (!r.status) return "Home Assistant did not send it.";
+    const e = typeof r.body.error === "string" ? r.body.error : `HTTP ${r.status}`;
+    return `Not done: ${e}.` + (typeof r.body.before === "string" ? " The add-on kept a copy of the list from before." : "");
   }
 }
 
