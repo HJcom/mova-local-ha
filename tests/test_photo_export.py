@@ -134,10 +134,73 @@ def test_status_disabled_or_failed_pictures_are_skipped(tmp_path):
     assert run_pass(ex, ctx) == 0 and ctx.calls == []
 
 
+def test_photos_of_a_clean_the_live_map_no_longer_has(tmp_path):
+    """The next clean began before the robot settled on its dock: the history map still names the photos."""
+    from test_gallery import frame as gframe
+    from mova_local import frames
+    ex, ctx, store = make(tmp_path, [ob(PHOTO)])
+    past = "/data/record/ai_image/501.jpg"
+    put(store, "hist", frames.encode(gframe(map_id=1, tail={"ai_obstacle": [ob(PHOTO), ob(past, kind="158")]})).encode())
+    store.append_event(4, 1, [{"piid": 8, "value": 1700000000}, {"piid": 9, "value": "hist"}], t=1700000060)
+    assert run_pass(ex, ctx) == 2  # PHOTO once: it is in both
+    assert [json.loads(c[1]["in"][0]["value"])["name"] for c in requests(ctx)] == [PHOTO, past]
+    assert ex._done == {PHOTO.removeprefix("/"), past.removeprefix("/")}
+    # an old photo is stored only: as "Last photo" or an event it would tell automations of a pet that is long gone
+    assert ex.last[1]["robot_path"] == PHOTO and [e["robot_path"] for e in ex.events] == [PHOTO]
+
+
+@pytest.mark.parametrize("on, room", [(1, "Kitchen"), (2, None)])
+def test_a_past_photo_has_a_room_from_its_own_map_only(tmp_path, monkeypatch, on, room):
+    """Another floor has other rooms at the same place."""
+    from test_gallery import frame as gframe
+    from mova_local import frames
+    saved = SimpleNamespace(map_id=1, left=-10000, top=-10000, grid=20000, width=1, height=1, room=bytes([3]),
+                            rooms={"3": {"name": "Kitchen"}})
+    ex, ctx, store = make(tmp_path, [])
+    past = "/data/record/ai_image/501.jpg"
+    put(store, "hist", frames.encode(gframe(map_id=9, tail={"curid": on, "ai_obstacle": [ob(past)]})).encode())
+    store.append_event(4, 1, [{"piid": 8, "value": 1700000000}, {"piid": 9, "value": "hist"}], t=1700000060)
+    monkeypatch.setattr(photo_export.mapimg, "build", lambda frame: saved)
+    ex.saved = lambda: object()
+    assert run_pass(ex, ctx) == 1
+    side = json.loads(next((tmp_path / "media").rglob("*.json")).read_text())
+    assert side["room_name"] == room
+
+
+@pytest.mark.parametrize("done", [False, True])
+def test_a_past_clean_does_not_end_the_wait_for_the_live_map(tmp_path, done):
+    from test_gallery import frame as gframe
+    from mova_local import frames
+    ex, ctx, store = make(tmp_path, [])
+    ctx.map, ex.request_map, ex._pending = None, None, False
+    past = "/data/record/ai_image/501.jpg"
+    put(store, "hist", frames.encode(gframe(map_id=1, tail={"ai_obstacle": [ob(past)]})).encode())
+    store.append_event(4, 1, [{"piid": 8, "value": 1700000000}, {"piid": 9, "value": "hist"}], t=1700000060)
+    if done:
+        ex._done.add(past.removeprefix("/"))
+    assert run_pass(ex, ctx) == (0 if done else 1)
+    assert ex._pending
+
+
+def test_a_past_photo_that_does_not_come_does_not_hold_the_live_ones(tmp_path, monkeypatch):
+    monkeypatch.setattr(photo_export, "WAIT", 0.05)
+    from test_gallery import frame as gframe
+    from mova_local import frames
+    monkeypatch.setattr(photos, "ANSWER_WITHIN", 0.05)
+    monkeypatch.setattr(photos, "POLL", 0.01)
+    ex, ctx, store = make(tmp_path, [], upload=False)
+    gone = [ob(f"/data/record/ai_image/{i}.jpg") for i in (501, 502)]
+    put(store, "hist", frames.encode(gframe(map_id=1, tail={"ai_obstacle": gone})).encode())
+    store.append_event(4, 1, [{"piid": 8, "value": 1700000000}, {"piid": 9, "value": "hist"}], t=1700000060)
+    assert run_pass(ex, ctx) == 0 and len(requests(ctx)) == 1  # one try, not one per photo
+    assert ex._hold_until == 0.0 and ex._past(()) == []
+
+
 def test_cap_per_pass(tmp_path):
     items = [ob(f"/data/record/ai_image/{i}.jpg") for i in range(photo_export.CAP + 5)]
     ex, ctx, _ = make(tmp_path, items)
     assert run_pass(ex, ctx) == photo_export.CAP and len(requests(ctx)) == photo_export.CAP
+    assert ex._pending  # on the next tick, not after the next clean
     assert run_pass(ex, ctx) == 5  # the next pass takes the rest
 
 
