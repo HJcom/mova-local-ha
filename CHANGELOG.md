@@ -2,6 +2,18 @@
 
 Earlier versions, from 0.1.6 (public on 5 December 2026), are in the git history.
 
+## 0.3.25
+
+All three changes are from @Molier, thank you.
+
+The dashboard card (0.1.35) fetches the robot's saved maps by itself, so `plan:` in its config is no longer needed. With more than one saved map it shows a button per floor, and each past clean appears on the map it was made on. Rooms and zones can be picked on the robot's own floor only. A `plan:` you already have keeps working. ([PR #90](https://github.com/JustAnotherPU/mova-local-ha/pull/90))
+
+The photo export now also fetches the photos of the ten newest cleans when the live map no longer has them. More than 30 new photos come in several passes, one after the other. Photos of past cleans are only stored: they send no event and do not become the last photo. ([PR #83](https://github.com/JustAnotherPU/mova-local-ha/pull/83))
+
+On a weak Wi-Fi link the add-on waits 60 seconds longer before it drops the robot's silent video connection. The log shows when that happens. ([PR #87](https://github.com/JustAnotherPU/mova-local-ha/pull/87))
+
+To update the card: copy `card/mova-glass-card.js` again, change `?v=` to 0.1.35, copy the new `docs/ha/mova_map_path.yaml` to `/config/packages/` and reload "RESTful commands". Without the new package the card still needs `plan:`.
+
 ## 0.3.24
 
 Real-time video that starts slowly or not at all is fixed on the MOVA V50 Ultra. The robot answers a video connection only when our address name, which depends on the network port, sorts before its own. The add-on used a random port, and the robot takes a new one after each restart of the add-on, so video could be fast one time and dead the next. The add-on now picks a port the robot answers. Voice messages use the same connection. Other models with this video system may gain from it too, but only the V50 Ultra is tested ([#77](https://github.com/JustAnotherPU/mova-local-ha/issues/77)).

@@ -1,5 +1,5 @@
 // mova-glass-card: Home Assistant card for the MOVA V50 Ultra (mova-local add-on). One file, no dependency.
-const VERSION = "0.1.34";
+const VERSION = "0.1.35";
 
 const STYLE = `
 :host{display:block;height:100%}
